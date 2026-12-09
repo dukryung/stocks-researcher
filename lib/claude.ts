@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 // 로그인되어 있어야 한다.
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN || "claude";
-const TIMEOUT_MS = 5 * 60_000;
+// 한 호출에 기사 40~60건을 분류하면 보통 1분 안팎, 느릴 때 4~5분까지 걸린다.
+const TIMEOUT_MS = 8 * 60_000;
 
 export async function askClaude<T>(prompt: string, schema: object, model = "sonnet"): Promise<T> {
   const args = [
