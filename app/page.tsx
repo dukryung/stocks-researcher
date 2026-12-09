@@ -5,6 +5,7 @@ import MacroSection from "@/components/MacroSection";
 import PriceGrid, { PriceGridSkeleton } from "@/components/PriceGrid";
 import PrinciplesHero from "@/components/PrinciplesHero";
 import { Section, SectionHeader } from "@/components/ui";
+import { COMPANIES } from "@/lib/companies";
 import { formatBriefingDate, todayKst } from "@/lib/format";
 import { fetchMacroIndicators, type MacroValue } from "@/lib/macro";
 import { getBriefing, getBriefingArticles, getMacroArticles, getPrinciples } from "@/lib/queries";
@@ -53,7 +54,7 @@ export default async function Home() {
 
       <Section id="prices">
         <SectionHeader
-          eyebrow="관심 기업 14곳"
+          eyebrow={`관심 기업 ${COMPANIES.length}곳`}
           title="주가."
           aside={<p className="text-xs text-ink-3">실시간 · 1분 캐시 · 출처: 네이버 증권, Sina 금융</p>}
         />
