@@ -15,8 +15,10 @@ interface Item {
   body: string;
 }
 
-const input = "w-full rounded-md border border-line bg-bg px-3 py-2 text-sm focus:border-accent focus:outline-none";
-const smallBtn = "rounded-md px-2 py-1 text-sm text-ink-2 hover:bg-bg hover:text-ink disabled:opacity-30";
+const input =
+  "w-full rounded-[14px] border border-transparent bg-surface px-4 py-3 text-base leading-[1.55] placeholder:text-ink-3 focus:border-accent-fill focus:outline-none";
+const smallBtn =
+  "min-h-9 min-w-9 rounded-full px-3 text-sm text-ink-2 hover:bg-surface hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent";
 
 let nextKey = 0;
 const toItems = (principles: Principle[]): Item[] =>
@@ -117,15 +119,17 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
     .join(" · ");
 
   return (
-    <div className="space-y-3 pb-24">
-      {items.length === 0 && <p className="text-sm text-ink-3">원칙이 없습니다. 아래에서 추가하세요.</p>}
-      <ol className="space-y-3">
+    <div className="flex flex-col gap-4 pb-28">
+      {items.length === 0 && <p className="text-[17px] text-ink-3">원칙이 없습니다. 아래에서 추가하세요.</p>}
+      <ol className="flex flex-col gap-4">
         {items.map((p, i) => (
-          <li key={p.key} className="rounded-xl border border-line bg-surface p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-bold text-accent">
-                원칙 {i + 1}
-                {p.id === null && <span className="ml-2 text-xs font-normal text-ink-3">새 원칙</span>}
+          <li key={p.key} className="rounded-[28px] bg-alt p-6 sm:p-8">
+            <div className="mb-4 flex items-center justify-between">
+              <span className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-bg">
+                  {i + 1}
+                </span>
+                {p.id === null && <span className="text-sm text-eyebrow">새 원칙</span>}
               </span>
               <div className="flex gap-1">
                 <button type="button" className={smallBtn} disabled={i === 0} onClick={() => move(i, -1)} aria-label="위로">
@@ -145,13 +149,13 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
                 </button>
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2.5">
               <input
                 id={`title-${p.key}`}
                 value={p.title}
                 onChange={(e) => update(p.key, { title: e.target.value })}
                 placeholder="예: 이해하지 못하는 기업에는 투자하지 않는다"
-                className={`${input} font-semibold ${!p.title.trim() ? "border-up" : ""}`}
+                className={`${input} text-[19px] font-semibold tracking-[-0.015em] ${!p.title.trim() ? "border-up" : ""}`}
                 aria-label="원칙"
               />
               <textarea
@@ -170,14 +174,14 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
       <button
         type="button"
         onClick={add}
-        className="w-full rounded-xl border border-dashed border-line bg-surface py-3 text-sm font-semibold text-ink-2 hover:border-accent hover:text-accent"
+        className="min-h-14 w-full rounded-[28px] border-2 border-dashed border-line-strong text-[17px] font-semibold text-ink-2 hover:border-accent-fill hover:text-accent"
       >
         + 원칙 추가
       </button>
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <p className="text-sm" role="status">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-[var(--nav-bg)] backdrop-blur-xl backdrop-saturate-[1.8]">
+        <div className="mx-auto flex max-w-[1024px] flex-wrap items-center justify-between gap-3 px-6 py-3">
+          <p className="text-[15px]" role="status">
             {error ? (
               <span className="text-up">{error}</span>
             ) : changes.dirty ? (
@@ -196,7 +200,7 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
               type="button"
               disabled={!changes.dirty || hasEmptyTitle || pending}
               onClick={() => dialogRef.current?.showModal()}
-              className="rounded-md bg-accent px-5 py-2 text-sm font-semibold text-white disabled:opacity-40"
+              className="min-h-11 rounded-full bg-accent-fill px-7 text-[17px] text-white hover:opacity-90 disabled:opacity-40"
             >
               저장
             </button>
@@ -206,19 +210,21 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
 
       <dialog
         ref={dialogRef}
-        className="m-auto w-[min(90vw,24rem)] rounded-xl border border-line bg-surface p-0 text-ink backdrop:bg-black/50"
+        className="m-auto w-[min(90vw,26rem)] rounded-[22px] bg-surface p-0 text-ink shadow-[0_20px_60px_rgba(0,0,0,0.25)] backdrop:bg-black/40 backdrop:backdrop-blur-sm"
       >
-        <div className="p-5">
-          <h2 className="text-base font-bold">저장하시겠습니까?</h2>
-          <p className="mt-2 text-sm text-ink-2">{changeText}</p>
-          <p className="mt-1 text-sm text-ink-2">저장하면 메인 페이지의 투자 원칙 {items.length}개가 이 내용으로 바뀝니다.</p>
+        <div className="flex flex-col gap-2 px-7 pt-7 pb-5 text-center">
+          <h2 className="text-[21px] font-semibold tracking-[-0.02em]">저장하시겠습니까?</h2>
+          <p className="text-[15px] font-semibold text-ink-2">{changeText}</p>
+          <p className="text-[15px] leading-[1.5] text-ink-3">
+            저장하면 메인 페이지의 투자 원칙 {items.length}개가 이 내용으로 바뀝니다.
+          </p>
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex gap-3 px-7 pb-7">
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
             disabled={pending}
-            className="rounded-md px-4 py-2 text-sm text-ink-2 hover:bg-bg"
+            className="min-h-11 flex-1 rounded-full bg-alt text-[17px] text-ink hover:bg-line"
           >
             취소
           </button>
@@ -226,7 +232,7 @@ export default function PrinciplesEditor({ principles }: { principles: Principle
             type="button"
             onClick={confirmSave}
             disabled={pending}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="min-h-11 flex-1 rounded-full bg-accent-fill text-[17px] text-white hover:opacity-90 disabled:opacity-60"
           >
             {pending ? "저장 중..." : "저장"}
           </button>

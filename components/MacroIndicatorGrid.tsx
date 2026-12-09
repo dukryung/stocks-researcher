@@ -11,23 +11,23 @@ const changeClass = (v: MacroValue) => (v.change > 0 ? "text-up" : v.change < 0 
 
 export default function MacroIndicatorGrid({ values }: { values: Record<string, MacroValue | null> }) {
   return (
-    <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-wrap gap-4">
       {MACRO_GROUPS.map((group) => (
-        <div key={group}>
-          <h3 className="mb-1 text-xs font-semibold text-ink-3">{group}</h3>
-          <dl className="divide-y divide-line">
+        <div key={group} className="flex min-w-0 flex-[1_1_220px] flex-col rounded-[22px] bg-surface p-6">
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-3">{group}</h3>
+          <dl>
             {MACRO_INDICATORS.filter((ind) => ind.group === group).map((ind) => {
               const v = values[ind.id];
               return (
-                <div key={ind.id} className="flex items-baseline justify-between gap-2 py-1.5 text-sm">
-                  <dt className="truncate text-ink-2" title={v ? `${formatAsOf(v.asOf)} (현지)` : undefined}>
+                <div key={ind.id} className="flex items-baseline justify-between gap-2 border-t border-line py-2.5">
+                  <dt className="text-sm whitespace-nowrap text-ink-2" title={v ? `${formatAsOf(v.asOf)} (현지)` : undefined}>
                     {ind.name}
                     {v?.stale && <span className="text-xs text-ink-3"> · 지연</span>}
                   </dt>
                   {v ? (
-                    <dd className="flex shrink-0 gap-2 tabular-nums">
-                      <span className="font-semibold">{formatMacroValue(ind, v)}</span>
-                      <span className={`w-[4.5rem] text-right ${changeClass(v)}`}>{formatMacroChange(ind, v)}</span>
+                    <dd className="flex flex-col items-end gap-0.5 tabular-nums">
+                      <span className="text-[17px] font-semibold">{formatMacroValue(ind, v)}</span>
+                      <span className={`text-[13px] font-medium ${changeClass(v)}`}>{formatMacroChange(ind, v)}</span>
                     </dd>
                   ) : (
                     <dd className="text-xs text-ink-3">조회 실패</dd>
@@ -36,6 +36,19 @@ export default function MacroIndicatorGrid({ values }: { values: Record<string, 
               );
             })}
           </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MacroIndicatorSkeleton() {
+  return (
+    <div className="flex flex-wrap gap-4" aria-busy="true">
+      {MACRO_GROUPS.map((group) => (
+        <div key={group} className="flex min-h-[260px] min-w-0 flex-[1_1_220px] flex-col rounded-[22px] bg-surface p-6">
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-3">{group}</h3>
+          <p className="text-sm text-ink-3">불러오는 중…</p>
         </div>
       ))}
     </div>

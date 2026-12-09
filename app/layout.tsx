@@ -4,27 +4,59 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "모닝 브리핑",
-  description: "관심 기업의 MOU·투자·CEO 발언과 주가를 매일 아침 정리",
+  description: "관심 기업의 MOU·투자·CEO 발언과 주가, 매크로 시황을 매일 아침 정리",
 };
+
+const NAV = [
+  { href: "/#principles", label: "원칙" },
+  { href: "/#macro", label: "시황" },
+  { href: "/#prices", label: "주가" },
+  { href: "/#briefing", label: "브리핑" },
+  { href: "/briefings", label: "지난 브리핑" },
+];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
-      <body className="min-h-full flex flex-col font-sans">
-        <header className="border-b border-line bg-surface">
-          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3 text-sm">
-            <Link href="/" className="text-base font-bold">
+      <body className="flex min-h-full flex-col font-sans">
+        <header className="sticky top-0 z-20 border-b border-line bg-[var(--nav-bg)] backdrop-blur-xl backdrop-saturate-[1.8]">
+          <nav
+            aria-label="주요 메뉴"
+            className="mx-auto flex min-h-12 max-w-[1024px] flex-wrap items-center justify-between gap-x-6 px-6"
+          >
+            <Link href="/" className="py-3 text-[17px] font-semibold tracking-[-0.02em]">
               모닝 브리핑
             </Link>
-            <Link href="/briefings" className="text-ink-2 hover:text-ink">
-              지난 브리핑
-            </Link>
-            <Link href="/principles" className="text-ink-2 hover:text-ink">
-              투자 원칙 편집
+            {/* 휴대폰에서는 둘째 줄에 한 줄로 두고 가로로 넘긴다 */}
+            <div className="order-last -mx-6 flex w-[calc(100%+3rem)] gap-x-6 overflow-x-auto px-6 text-[13px] whitespace-nowrap sm:order-none sm:mx-0 sm:w-auto sm:gap-x-7 sm:overflow-visible sm:px-0">
+
+              {NAV.map((n) => (
+                <Link key={n.href} href={n.href} className="py-3 text-ink-2 hover:text-ink">
+                  {n.label}
+                </Link>
+              ))}
+            </div>
+            <Link href="/principles" className="py-3 text-[13px] text-accent hover:underline">
+              원칙 편집
             </Link>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+
+        <main className="flex-1">{children}</main>
+
+        <footer className="border-t border-line-strong bg-alt px-6 pt-8 pb-12">
+          <div className="mx-auto flex max-w-[1024px] flex-wrap justify-between gap-4 text-xs text-ink-3">
+            <span>매일 08:30 자동 수집 · 분류와 요약은 Claude · 투자 판단은 나의 원칙으로.</span>
+            <span className="flex gap-5">
+              <Link href="/briefings" className="text-ink-2 hover:underline">
+                지난 브리핑
+              </Link>
+              <Link href="/principles" className="text-ink-2 hover:underline">
+                원칙 편집
+              </Link>
+            </span>
+          </div>
+        </footer>
       </body>
     </html>
   );

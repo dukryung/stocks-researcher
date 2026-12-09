@@ -40,6 +40,20 @@ export function formatBriefingDate(date: string): string {
   }).format(d);
 }
 
+// 'YYYY-MM-DD' → '12월 9일 수요일'
+export function formatLongDate(date: string): string {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  }).format(new Date(`${date}T00:00:00+09:00`));
+}
+
+export function todayKst(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
 // 시세 시각을 현지 기준으로 짧게: '10/27 16:00 (현지)'
 export function formatAsOf(iso: string): string {
   const m = iso.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);

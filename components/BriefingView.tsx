@@ -1,74 +1,64 @@
 import Link from "next/link";
-import ArticleItem from "./ArticleItem";
+import { toArticleView } from "./ArticleRow";
+import CategoryTabs from "./CategoryTabs";
+import { SectionHeader } from "./ui";
 import { CATEGORY_LABEL, VISIBLE_CATEGORIES } from "@/lib/categories";
 import { COMPANIES } from "@/lib/companies";
-import { formatBriefingDate, formatKst } from "@/lib/format";
+import { formatKst } from "@/lib/format";
 import type { Article, Briefing } from "@/lib/queries";
 
-export default function BriefingView({ briefing, articles }: { briefing: Briefing; articles: Article[] }) {
-  const bullets = briefing.headline_ko.split("\n").filter(Boolean);
+// 브리핑 본문: 오늘의 핵심(번호 카드) → 카테고리 탭 → 기업별 요약. 연회색 섹션 안에 놓인다.
+export default function BriefingView({
+  briefing,
+  articles,
+  title,
+}: {
+  briefing: Briefing;
+  articles: Article[];
+  title: string;
+}) {
+  const bullets = briefing.headline_ko
+    .split("\n")
+    .map((b) => b.replace(/^[•\-]\s*/, "").trim())
+    .filter(Boolean);
   const summaries = COMPANIES.filter((c) => briefing.company_summaries[c.id]);
+  const groups = VISIBLE_CATEGORIES.map((cat) => ({
+    id: cat,
+    label: CATEGORY_LABEL[cat],
+    articles: articles.filter((a) => a.category === cat).map(toArticleView),
+  }));
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-xl border border-line bg-surface p-5">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-bold">{formatBriefingDate(briefing.date)} 핵심</h2>
-          <span className="text-xs text-ink-3">{formatKst(briefing.created_at)} 생성</span>
-        </div>
-        <ul className="space-y-2">
-          {bullets.map((b, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="text-accent">•</span>
-              <span>{b.replace(/^[•\-]\s*/, "")}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+    <>
+      <SectionHeader eyebrow={`${formatKst(briefing.created_at)} 생성 · 기사 ${articles.length}건`} title={title} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          {VISIBLE_CATEGORIES.map((cat) => {
-            const items = articles.filter((a) => a.category === cat);
-            return (
-              <section key={cat} className="rounded-xl border border-line bg-surface px-5 pt-4 pb-2">
-                <h3 className="font-bold">
-                  {CATEGORY_LABEL[cat]} <span className="text-sm font-normal text-ink-3">{items.length}</span>
-                </h3>
-                {items.length === 0 ? (
-                  <p className="py-3 text-sm text-ink-3">새 소식 없음</p>
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {items.map((a) => (
-                      <ArticleItem key={a.id} article={a} />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
+      <ol className="flex flex-col gap-4">
+        {bullets.map((b, i) => (
+          <li key={i} className="flex items-start gap-5 rounded-[22px] bg-surface px-6 py-6 sm:px-8 sm:py-7">
+            <span className="w-8 flex-none text-[28px] leading-[1.1] font-bold tracking-[-0.03em] text-faint">{i + 1}</span>
+            <p className="text-[19px] leading-[1.55]">{b}</p>
+          </li>
+        ))}
+      </ol>
 
-        <aside className="rounded-xl border border-line bg-surface p-5 lg:self-start">
-          <h3 className="mb-3 font-bold">기업별 요약</h3>
-          {summaries.length === 0 ? (
-            <p className="text-sm text-ink-3">요약할 소식이 없습니다.</p>
-          ) : (
-            <dl className="space-y-4">
-              {summaries.map((c) => (
-                <div key={c.id}>
-                  <dt>
-                    <Link href={`/company/${c.id}`} className="text-sm font-semibold hover:underline">
-                      {c.nameKo}
-                    </Link>
-                  </dt>
-                  <dd className="mt-0.5 text-sm text-ink-2">{briefing.company_summaries[c.id]}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </aside>
-      </div>
-    </div>
+      <CategoryTabs groups={groups} />
+
+      {summaries.length > 0 && (
+        <div className="flex flex-col gap-5">
+          <h3 className="text-[28px] font-bold tracking-[-0.025em]">기업별 요약</h3>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,420px),1fr))] gap-4">
+            {summaries.map((c) => (
+              <article key={c.id} className="flex flex-col gap-3 rounded-[22px] bg-surface p-8">
+                <h4 className="text-[21px] font-semibold tracking-[-0.02em]">{c.nameKo}</h4>
+                <p className="text-[15px] leading-[1.65] text-ink-2">{briefing.company_summaries[c.id]}</p>
+                <Link href={`/company/${c.id}`} className="mt-auto text-[15px] text-accent hover:underline">
+                  기업 페이지 ›
+                </Link>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
