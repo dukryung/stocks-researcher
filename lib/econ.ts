@@ -1,10 +1,19 @@
-// "올해의 흐름" 차트 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
+// "올해의 흐름" 통합 그래프 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
+// 단위가 다른 지표를 한 축에 그리기 위해 모든 계열을 % 로 맞춘다 (이중 축 없음):
+//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수 → 1월 첫 거래일 대비 등락률(%).
 // FRED 는 하루 한두 번 갱신되므로 계열별로 6시간 메모리에 캐시한다.
 
 export const TREND_START = "2026-01-01";
 
 const FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv";
 const TTL_MS = 6 * 3_600_000;
+
+// FRED 에 아직 반영되지 않은 FOMC 결정 (연준 발표 기준). FRED 가 그 적용일 이후 값을 갖게 되면 FRED 값을 쓴다.
+// 새 결정이 나왔는데 FRED 반영 전에 그래프에 넣고 싶으면 여기에 추가한다.
+const FOMC_DECISIONS = [
+  // 2026-12-09 FOMC: 0.25%p 인상, 4.00~4.25%, 12월 10일부터 적용 (federalreserve.gov 성명)
+  { announced: "2026-12-09", effective: "2026-12-10", lower: 4.0, upper: 4.25 },
+];
 
 interface Obs {
   date: string; // YYYY-MM-DD
@@ -37,7 +46,7 @@ async function fetchFred(id: string, start: string): Promise<Obs[]> {
   return data;
 }
 
-// 전년 같은 달 대비 상승률(%). 월별 지수 계열용.
+// 전년 같은 달 대비 증가율(%). 월별 수준 계열용. 1년 전 값이 없는 달(예: 셧다운으로 미발표)은 건너뛴다.
 function yoy(series: Obs[]): Obs[] {
   const byMonth = new Map(series.map((o) => [o.date.slice(0, 7), o.value]));
   return series.flatMap((o) => {
@@ -47,195 +56,165 @@ function yoy(series: Obs[]): Obs[] {
   });
 }
 
-function prevMonth(date: string): string {
-  const y = Number(date.slice(0, 4));
-  const m = Number(date.slice(5, 7));
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-}
-
-// 전월 대비 증감. 월별 수준 계열용. 직전 달이 빠져 있으면(셧다운 등) 두 달치 증감이 한 달 값으로
-// 보이지 않도록 그 달은 건너뛴다.
-function monthlyChange(series: Obs[]): Obs[] {
-  const byMonth = new Map(series.map((o) => [o.date.slice(0, 7), o.value]));
-  return series.flatMap((o) => {
-    const prev = byMonth.get(prevMonth(o.date));
-    return prev === undefined ? [] : [{ date: o.date, value: o.value - prev }];
-  });
+// 첫 관측값 대비 등락률(%). 주가 지수용.
+function changeFromFirst(series: Obs[]): Obs[] {
+  const first = series[0]?.value;
+  return first ? series.map((o) => ({ date: o.date, value: (o.value / first - 1) * 100 })) : [];
 }
 
 const since = (series: Obs[]) => series.filter((o) => o.date >= TREND_START);
 
+// FRED 반영 전 FOMC 결정을 금리 계열 끝에 붙인다.
+function withDecisions(series: Obs[], bound: "lower" | "upper"): Obs[] {
+  const last = series.at(-1)?.date ?? "";
+  const extra = FOMC_DECISIONS.filter((d) => d.effective > last).map((d) => ({ date: d.effective, value: d[bound] }));
+  return [...series, ...extra];
+}
+
+export type TrendGroup = "rates" | "macro" | "stocks";
+
 export interface TrendSeries {
   key: string;
   label: string;
-  // 1·2·3: 정해진 순서의 계열 색 (globals.css --series-N)
-  slot: 1 | 2 | 3;
+  group: TrendGroup;
+  // 1~8: 정해진 순서의 categorical 계열 색 (globals.css --series-N)
+  slot: number;
+  basis: string; // % 의 의미
+  monthly?: boolean;
+  step?: boolean;
 }
 
-export interface TrendChart {
-  id: string;
-  title: string;
-  unit: string; // 축·툴팁 표시: "%", "천 명", ""
-  decimals: number;
-  note: string;
-  frequency: "monthly" | "daily";
-  // 머리말 요약: pp = 연초 대비 %p, pct = 연초 대비 %, sum = 올해 누적
-  summary: "pp" | "pct" | "sum";
-  series: TrendSeries[];
-  // 날짜 오름차순, 값이 없는 계열은 null
+export interface RateDecision {
+  date: string; // 적용일
+  announced?: string; // FRED 반영 전 결정이면 발표일
+  lower: number;
+  upper: number;
+  prevLower: number;
+  prevUpper: number;
+}
+
+export interface CombinedTrend {
+  series: TrendSeries[]; // 데이터를 받은 계열만
+  failed: string[]; // 받지 못한 계열 이름
   rows: Record<string, string | number | null>[];
-  step?: string[]; // 계단형으로 그릴 계열 (기준금리)
-  zeroLine?: boolean;
-  // summary "sum" 에 쓰는 올해 누적. 월별 증감의 합이 아니라 수준 차이로 계산해 빠진 달이 있어도 맞다.
-  total?: number;
-  error?: string;
+  decisions: RateDecision[];
 }
 
-type Loaded = { key: string; data: Obs[] }[] | { series: { key: string; data: Obs[] }[]; total?: number };
+const SERIES: (TrendSeries & { load: () => Promise<Obs[]> })[] = [
+  {
+    key: "fed",
+    label: "기준금리",
+    group: "rates",
+    slot: 1,
+    basis: "목표 범위 상단",
+    step: true,
+    load: async () => withDecisions(await fetchFred("DFEDTARU", TREND_START), "upper"),
+  },
+  { key: "y2", label: "국채 2년물", group: "rates", slot: 2, basis: "금리", load: () => fetchFred("DGS2", TREND_START) },
+  { key: "y10", label: "국채 10년물", group: "rates", slot: 3, basis: "금리", load: () => fetchFred("DGS10", TREND_START) },
+  {
+    key: "cpi",
+    label: "물가(CPI)",
+    group: "macro",
+    slot: 4,
+    basis: "전년 대비 상승률",
+    monthly: true,
+    load: async () => since(yoy(await fetchFred("CPIAUCSL", "2025-01-01"))),
+  },
+  {
+    key: "unrate",
+    label: "실업률",
+    group: "macro",
+    slot: 5,
+    basis: "실업률",
+    monthly: true,
+    load: () => fetchFred("UNRATE", TREND_START),
+  },
+  {
+    key: "payrolls",
+    label: "고용(비농업)",
+    group: "macro",
+    slot: 6,
+    basis: "전년 대비 증가율",
+    monthly: true,
+    load: async () => since(yoy(await fetchFred("PAYEMS", "2025-01-01"))),
+  },
+  {
+    key: "nasdaq",
+    label: "나스닥",
+    group: "stocks",
+    slot: 7,
+    basis: "1월 첫 거래일 대비 등락률",
+    load: async () => changeFromFirst(await fetchFred("NASDAQCOM", TREND_START)),
+  },
+  {
+    key: "sp500",
+    label: "S&P 500",
+    group: "stocks",
+    slot: 8,
+    basis: "1월 첫 거래일 대비 등락률",
+    load: async () => changeFromFirst(await fetchFred("SP500", TREND_START)),
+  },
+];
 
-function merge(series: { key: string; data: Obs[] }[]) {
+// 기준금리 상단·하단이 바뀐 날 = 금리 결정
+async function rateDecisions(): Promise<RateDecision[]> {
+  const [upper, lower] = await Promise.all([
+    fetchFred("DFEDTARU", TREND_START).then((s) => withDecisions(s, "upper")),
+    fetchFred("DFEDTARL", TREND_START).then((s) => withDecisions(s, "lower")),
+  ]);
+  const lowerOn = new Map(lower.map((o) => [o.date, o.value]));
+  const decisions: RateDecision[] = [];
+  for (let i = 1; i < upper.length; i++) {
+    if (upper[i].value === upper[i - 1].value) continue;
+    const pending = FOMC_DECISIONS.find((d) => d.effective === upper[i].date);
+    decisions.push({
+      date: upper[i].date,
+      announced: pending?.announced,
+      upper: upper[i].value,
+      lower: lowerOn.get(upper[i].date) ?? upper[i].value - 0.25,
+      prevUpper: upper[i - 1].value,
+      prevLower: lowerOn.get(upper[i - 1].date) ?? upper[i - 1].value - 0.25,
+    });
+  }
+  return decisions;
+}
+
+export async function fetchCombinedTrend(): Promise<CombinedTrend> {
+  const [loaded, decisions] = await Promise.all([
+    Promise.allSettled(SERIES.map((s) => s.load())),
+    rateDecisions().catch((e) => {
+      console.error("[econ] 금리 결정:", e);
+      return [] as RateDecision[];
+    }),
+  ]);
+
+  const series: TrendSeries[] = [];
+  const failed: string[] = [];
   const rows = new Map<string, Record<string, string | number | null>>();
-  for (const s of series) {
-    for (const o of s.data) {
+  loaded.forEach((r, i) => {
+    const { load: _load, ...def } = SERIES[i];
+    void _load;
+    if (r.status === "rejected" || r.value.length === 0) {
+      console.error(`[econ] ${def.key}:`, r.status === "rejected" ? r.reason : "빈 계열");
+      failed.push(def.label);
+      return;
+    }
+    series.push(def);
+    for (const o of r.value) {
       const row = rows.get(o.date) ?? { date: o.date };
-      row[s.key] = o.value;
+      row[def.key] = o.value;
       rows.set(o.date, row);
     }
-  }
+  });
+
   const keys = series.map((s) => s.key);
-  return [...rows.values()]
+  const sorted = [...rows.values()]
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
     .map((r) => {
       for (const k of keys) if (!(k in r)) r[k] = null;
       return r;
     });
-}
 
-async function chart(base: Omit<TrendChart, "rows" | "error" | "total">, load: () => Promise<Loaded>): Promise<TrendChart> {
-  try {
-    const loaded = await load();
-    if (Array.isArray(loaded)) return { ...base, rows: merge(loaded) };
-    return { ...base, rows: merge(loaded.series), total: loaded.total };
-  } catch (e) {
-    console.error(`[econ] ${base.id}:`, e);
-    return { ...base, rows: [], error: "데이터를 불러오지 못했습니다" };
-  }
-}
-
-export async function fetchTrendCharts(): Promise<TrendChart[]> {
-  return Promise.all([
-    chart(
-      {
-        id: "cpi",
-        frequency: "monthly",
-        summary: "pp",
-        title: "물가 상승률",
-        unit: "%",
-        decimals: 1,
-        note: "전년 같은 달 대비 · 월별 · CPI(CPIAUCSL), 근원 CPI(CPILFESL, 식품·에너지 제외) · 2025년 10월 CPI가 발표되지 않아 2026년 10월 상승률은 계산할 수 없습니다",
-        series: [
-          { key: "cpi", label: "CPI", slot: 1 },
-          { key: "core", label: "근원 CPI", slot: 2 },
-        ],
-      },
-      async () => {
-        const [cpi, core] = await Promise.all([fetchFred("CPIAUCSL", "2025-01-01"), fetchFred("CPILFESL", "2025-01-01")]);
-        return [
-          { key: "cpi", data: since(yoy(cpi)) },
-          { key: "core", data: since(yoy(core)) },
-        ];
-      },
-    ),
-    chart(
-      {
-        id: "rates",
-        frequency: "daily",
-        summary: "pp",
-        title: "금리",
-        unit: "%",
-        decimals: 2,
-        note: "일별 · 기준금리 목표 상단(DFEDTARU), 국채 2년물(DGS2)·10년물(DGS10)",
-        series: [
-          { key: "fed", label: "기준금리", slot: 1 },
-          { key: "y2", label: "2년물", slot: 2 },
-          { key: "y10", label: "10년물", slot: 3 },
-        ],
-        step: ["fed"],
-      },
-      async () => {
-        const [fed, y2, y10] = await Promise.all([
-          fetchFred("DFEDTARU", TREND_START),
-          fetchFred("DGS2", TREND_START),
-          fetchFred("DGS10", TREND_START),
-        ]);
-        return [
-          { key: "fed", data: fed },
-          { key: "y2", data: y2 },
-          { key: "y10", data: y10 },
-        ];
-      },
-    ),
-    chart(
-      {
-        id: "unrate",
-        frequency: "monthly",
-        summary: "pp",
-        title: "실업률",
-        unit: "%",
-        decimals: 1,
-        note: "월별 · UNRATE",
-        series: [{ key: "unrate", label: "실업률", slot: 1 }],
-      },
-      async () => [{ key: "unrate", data: await fetchFred("UNRATE", TREND_START) }],
-    ),
-    chart(
-      {
-        id: "payrolls",
-        frequency: "monthly",
-        summary: "sum",
-        title: "비농업 고용 증감",
-        unit: "천 명",
-        decimals: 0,
-        note: "전월 대비 · 월별 · PAYEMS",
-        series: [{ key: "payrolls", label: "고용 증감", slot: 1 }],
-        zeroLine: true,
-      },
-      async () => {
-        const levels = await fetchFred("PAYEMS", "2025-12-01");
-        const base = levels.find((o) => o.date.startsWith("2025-12"));
-        const latest = levels.at(-1);
-        return {
-          series: [{ key: "payrolls", data: since(monthlyChange(levels)) }],
-          // 2025년 12월 수준이 없으면 누적은 표시하지 않는다
-          total: base && latest && latest !== base ? latest.value - base.value : undefined,
-        };
-      },
-    ),
-    chart(
-      {
-        id: "nasdaq",
-        frequency: "daily",
-        summary: "pct",
-        title: "나스닥 종합",
-        unit: "",
-        decimals: 2,
-        note: "일별 종가 · NASDAQCOM",
-        series: [{ key: "nasdaq", label: "나스닥", slot: 1 }],
-      },
-      async () => [{ key: "nasdaq", data: await fetchFred("NASDAQCOM", TREND_START) }],
-    ),
-    chart(
-      {
-        id: "sp500",
-        frequency: "daily",
-        summary: "pct",
-        title: "S&P 500",
-        unit: "",
-        decimals: 2,
-        note: "일별 종가 · SP500",
-        series: [{ key: "sp500", label: "S&P 500", slot: 1 }],
-      },
-      async () => [{ key: "sp500", data: await fetchFred("SP500", TREND_START) }],
-    ),
-  ]);
+  return { series, failed, rows: sorted, decisions };
 }
