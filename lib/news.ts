@@ -27,12 +27,23 @@ function buildQuery(base: string, keywords: string[], execNames: string[]): stri
   return `${base} (${terms.join(" OR ")}) when:3d`;
 }
 
+// 동시에 여러 검색을 보내면 Google News 가 429 로 거절한다. 그때는 잠시 기다렸다 다시 시도한다.
+const RETRY_DELAYS_MS = [3000, 8000];
+
+async function fetchRss(url: string, query: string): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
+    if (res.ok) return res.text();
+    const retryable = res.status === 429 || res.status >= 500;
+    if (!retryable || attempt >= RETRY_DELAYS_MS.length) throw new Error(`Google News ${res.status}: ${query}`);
+    await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+  }
+}
+
 async function fetchFeed(query: string, lang: "en" | "ko", max = MAX_PER_FEED): Promise<RawArticle[]> {
   const locale = lang === "en" ? "hl=en-US&gl=US&ceid=US:en" : "hl=ko&gl=KR&ceid=KR:ko";
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&${locale}`;
-  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
-  if (!res.ok) throw new Error(`Google News ${res.status}: ${query}`);
-  const xml = parser.parse(await res.text());
+  const xml = parser.parse(await fetchRss(url, query));
   const raw = xml?.rss?.channel?.item ?? [];
   const items: Record<string, unknown>[] = Array.isArray(raw) ? raw : [raw];
 
@@ -87,12 +98,15 @@ const MACRO_QUERIES: { q: string; lang: "en" | "ko" }[] = [
 ];
 const MAX_PER_MACRO_FEED = 15;
 
+// 기업 수집과 동시에 돌기 때문에 검색 9개를 한꺼번에 보내지 않고 차례로 보낸다 (429 방지).
 export async function fetchMacroNews(since: Date): Promise<RawArticle[]> {
-  const feeds = await Promise.allSettled(MACRO_QUERIES.map(({ q, lang }) => fetchFeed(q, lang, MAX_PER_MACRO_FEED)));
-  const articles = feeds.flatMap((f, i) => {
-    if (f.status === "fulfilled") return f.value;
-    console.error(`[macro-news] ${MACRO_QUERIES[i].q}:`, f.reason);
-    return [];
-  });
+  const articles: RawArticle[] = [];
+  for (const { q, lang } of MACRO_QUERIES) {
+    try {
+      articles.push(...(await fetchFeed(q, lang, MAX_PER_MACRO_FEED)));
+    } catch (e) {
+      console.error(`[macro-news] ${q}:`, e instanceof Error ? e.message : e);
+    }
+  }
   return dedupeSince(articles, since);
 }

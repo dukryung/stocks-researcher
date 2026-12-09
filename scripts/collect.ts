@@ -184,16 +184,27 @@ const MACRO_CLASSIFY_SCHEMA = {
   required: ["items"],
 };
 
+// 매크로 기사는 하루 120건이 넘어 한 번에 보내면 claude CLI 시간 제한을 넘긴다. 이만큼씩 나눠 분류한다.
+// 묶음 사이의 같은 사건은 duplicate 로 걸러지지 않을 수 있다 (화면에서 한두 건 겹치는 정도).
+const MACRO_BATCH = 40;
+
 async function processMacro(since: Date, briefingDate: string) {
   const fresh = await filterUnseen(MACRO_ID, await fetchMacroNews(since));
   if (fresh.length === 0) {
     log(`[${MACRO_ID}] 새 기사 없음`);
     return;
   }
-  log(`[${MACRO_ID}] 새 기사 ${fresh.length}건 분류 중`);
-  const list = fresh.map((a, i) => ({ i, title: a.title, source: a.source, published: a.publishedAt.toISOString() }));
-  const result = await askClaude<{ items: ClassifiedItem[] }>(
-    `당신은 개인 투자자를 위한 아침 매크로 브리핑 에디터입니다.
+  log(`[${MACRO_ID}] 새 기사 ${fresh.length}건 분류 중 (${MACRO_BATCH}건씩)`);
+  for (let start = 0; start < fresh.length; start += MACRO_BATCH) {
+    const batch = fresh.slice(start, start + MACRO_BATCH);
+    const result = await askClaude<{ items: ClassifiedItem[] }>(macroClassifyPrompt(batch), MACRO_CLASSIFY_SCHEMA);
+    await saveClassified(MACRO_ID, batch, result.items, briefingDate);
+  }
+}
+
+function macroClassifyPrompt(articles: RawArticle[]): string {
+  const list = articles.map((a, i) => ({ i, title: a.title, source: a.source, published: a.publishedAt.toISOString() }));
+  return `당신은 개인 투자자를 위한 아침 매크로 브리핑 에디터입니다.
 아래는 금리·물가·환율·원자재·정책·증시 흐름 관련으로 검색된 최근 기사 헤드라인입니다. 영어 기사도 섞여 있습니다.
 
 각 기사(i)를 다음 중 하나로 분류하세요.
@@ -213,10 +224,7 @@ async function processMacro(since: Date, briefingDate: string) {
 - 모든 i 에 대해 정확히 하나씩 결과를 반환하세요.
 
 기사 목록(JSON):
-${JSON.stringify(list, null, 1)}`,
-    MACRO_CLASSIFY_SCHEMA,
-  );
-  await saveClassified(MACRO_ID, fresh, result.items, briefingDate);
+${JSON.stringify(list, null, 1)}`;
 }
 
 async function buildMacroSummary(
