@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f6f4;
+  --surface: #fcfcfb;
+  --border: #e4e3df;
+  --text: #0b0b0b;
+  --text-2: #52514e;
+  --text-3: #8a8984;
+  --accent: #2a78d6;
+  --accent-soft: #e8f0fb;
+  /* 한국식 등락 색: 상승 빨강, 하락 파랑 (항상 ▲▼ 기호와 함께 쓴다) */
+  --up: #d93a3a;
+  --down: #2a6fd6;
+  --series-1: #2a78d6;
+  /* 매크로 분위기 배지 (항상 텍스트 라벨과 함께 쓴다) */
+  --mood-on: #0f8a5f;
+  --mood-on-soft: #e3f4ec;
+  --mood-off: #c4471c;
+  --mood-off-soft: #fbeae3;
+  --mood-neutral: #6b6a65;
+  --mood-neutral-soft: #ecebe7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111110;
+    --surface: #1a1a19;
+    --border: #2e2e2c;
+    --text: #f0efec;
+    --text-2: #c3c2b7;
+    --text-3: #8f8e86;
+    --accent: #5b9cec;
+    --accent-soft: #1c2a3d;
+    --up: #f06a6a;
+    --down: #5b9cec;
+    --series-1: #3987e5;
+    --mood-on: #4cc493;
+    --mood-on-soft: #15302a;
+    --mood-off: #f08a5d;
+    --mood-off-soft: #3a2219;
+    --mood-neutral: #b5b4ab;
+    --mood-neutral-soft: #2a2a28;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-ink-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-mood-on: var(--mood-on);
+  --color-mood-on-soft: var(--mood-on-soft);
+  --color-mood-off: var(--mood-off);
+  --color-mood-off-soft: var(--mood-off-soft);
+  --color-mood-neutral: var(--mood-neutral);
+  --color-mood-neutral-soft: var(--mood-neutral-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}

@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개발 작업 현황</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb; --code: #f3f4f6;
+  --done: #16a34a; --active: #2563eb; --wait: #d97706; --fail: #ea580c; --error: #dc2626;
+  --warn: #7c3aed; --skip: #9ca3af; --todo: #d1d5db;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Segoe UI", sans-serif; }
+header { padding: 12px 16px 0; border-bottom: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+h1 { font-size: 18px; margin: 0; }
+.sub { color: var(--muted); font-size: 12px; }
+.tabs { display: flex; gap: 4px; margin-top: 10px; }
+.tab { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 6px 12px; cursor: pointer; font-weight: 600; }
+.tab.on { color: var(--text); border-bottom-color: var(--active); }
+main { padding: 16px; max-width: 1240px; margin: 0 auto; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.count { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.count b { display: block; font-size: 22px; }
+.count.alert { border-color: var(--error); }
+.count.alert b { color: var(--error); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 4px 0 12px; color: var(--muted); font-size: 12px; }
+.bar select, .bar input[type=search] { font: inherit; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.bar input[type=search] { min-width: 180px; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--skip); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.s-needs_human, .s-error { border-left-color: var(--error) !important; }
+.s-waiting { border-left-color: var(--wait) !important; }
+.s-fixing { border-left-color: var(--fail) !important; }
+.s-working, .s-started { border-left-color: var(--active) !important; }
+.s-stale { border-left-color: var(--warn) !important; }
+.s-done, .s-idle { border-left-color: var(--done) !important; }
+.head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.badge { font-weight: 600; white-space: nowrap; }
+.task { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.src { display: inline-block; font-size: 10px; font-weight: 600; border-radius: 4px; padding: 0 5px; margin-right: 6px; vertical-align: 1px; background: var(--code); color: var(--muted); }
+.src.mr { background: var(--done); color: #fff; }
+.src.commit { background: var(--active); color: #fff; }
+.mrsum { margin-top: 4px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.chip { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; text-decoration: none; color: var(--text); white-space: nowrap; }
+.chip.merged { border-color: var(--done); color: var(--done); }
+.chip.opened { border-color: var(--active); color: var(--active); }
+.chip.closed { color: var(--muted); }
+.chip.cifail { border-color: var(--error); color: var(--error); }
+
+/* flow of stage nodes */
+.flow { display: flex; align-items: flex-start; overflow-x: auto; padding: 12px 2px 4px; }
+.step { display: flex; align-items: flex-start; flex: 0 0 auto; }
+.link { width: 22px; height: 2px; background: var(--todo); margin-top: 17px; flex: 0 0 auto; }
+.link.on { background: var(--done); }
+.n { display: flex; flex-direction: column; align-items: center; width: 86px; cursor: pointer; background: none; border: 0; color: inherit; font: inherit; padding: 0; }
+.dot { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff; border: 2px solid transparent; }
+.n .lbl { margin-top: 4px; font-size: 12px; font-weight: 600; }
+.n .txt { font-size: 11px; color: var(--muted); text-align: center; max-width: 86px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n.sel .dot { outline: 3px solid var(--line); outline-offset: 2px; }
+.flow.mini { padding: 6px 0 0; }
+.flow.mini .n { width: 52px; }
+.flow.mini .dot { width: 20px; height: 20px; font-size: 10px; }
+.flow.mini .link { width: 10px; margin-top: 10px; }
+.flow.mini .lbl { font-size: 10px; font-weight: 500; margin-top: 2px; }
+.flow.mini .txt { display: none; }
+.st-done .dot { background: var(--done); }
+.st-active .dot { background: var(--active); animation: pulse 1.4s ease-in-out infinite; }
+.st-wait .dot { background: var(--wait); animation: pulse 1.4s ease-in-out infinite; }
+.st-fail .dot { background: var(--fail); }
+.st-error .dot { background: var(--error); }
+.st-warn .dot { background: var(--warn); }
+.st-blocked .dot { background: var(--card); border-color: var(--error); color: var(--error); }
+.st-skip .dot { background: var(--card); border: 2px dashed var(--skip); color: var(--skip); }
+.st-todo .dot { background: var(--card); border-color: var(--todo); color: var(--todo); }
+@keyframes pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+
+.panel { margin-top: 6px; background: var(--code); border-radius: 8px; padding: 8px 10px; font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel a { color: var(--active); }
+.foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; }
+.foot code { background: var(--code); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; }
+button.b { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+button.b:disabled { opacity: .4; cursor: default; }
+.more { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 8px; font-size: 12px; display: none; }
+.open .more { display: block; }
+.ev { display: grid; grid-template-columns: 52px 120px 1fr; gap: 8px; padding: 1px 0; }
+.ev span:last-child { overflow-wrap: anywhere; color: var(--muted); }
+
+/* request history */
+.req { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--skip); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.req .row1 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.req .when, .feat .when { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.req .title { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.req .row2 { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+/* agents: who did what */
+.agents { display: grid; gap: 6px; margin-top: 8px; }
+.ag { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.ag .h { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.ag .who { font-weight: 700; white-space: nowrap; }
+.ag .job { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ag .st { font-size: 11px; white-space: nowrap; color: var(--muted); }
+.ag .st.run { color: var(--active); font-weight: 600; }
+.ag .sum { color: var(--muted); overflow-wrap: anywhere; }
+.files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.file { font: 11px/1.6 ui-monospace, Menlo, monospace; background: var(--code); border-radius: 4px; padding: 0 6px; overflow-wrap: anywhere; }
+.steps { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.steps li { overflow-wrap: anywhere; padding: 1px 0; }
+.agchips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.agchip { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+.agchip.sub { border-color: var(--warn); color: var(--warn); }
+.pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 14px 0; font-size: 12px; color: var(--muted); }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+@media (max-width: 600px) { .ev { grid-template-columns: 46px 1fr; } .ev span:nth-child(2) { display: none; } .n { width: 70px; } .link { width: 12px; } }
+
+:root { --bg: #F3F4F6; --card: #FFFFFF; --text: #14161A; --muted: #5A606B; --line: #E2E5EA; --code: #F3F4F6;
+  --done: #1F8A4C; --active: #2457F5; --wait: #B26A00; --fail: #C8321E; --error: #C8321E; --warn: #9A4A00; --skip: #C9CDD4; --todo: #C9CDD4; }
+body { background: #F3F4F6; color: #14161A; font: 15px/1.55 "Noto Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; }
+a { color: #2457F5; } a:hover { color: #1A3FB8; }
+button { font: inherit; color: inherit; }
+button:focus-visible { outline: 2px solid #2457F5; outline-offset: 2px; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+header.wh { background: #FFFFFF; border-bottom: 1px solid #E2E5EA; padding: 20px 32px 0; }
+.wh .in { max-width: 1376px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.wh .ttl { display: flex; flex-direction: column; gap: 2px; }
+.wh .ttl small { font-size: 13px; color: #5A606B; }
+.wh h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 700; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cpill { display: flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 8px; }
+.cpill b { font-size: 20px; font-weight: 700; }
+.cpill span { font-size: 13px; color: #3A3F48; }
+.wnav { max-width: 1376px; margin: 14px auto 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: stretch; }
+.wnav .fl { min-height: 44px; padding: 0 14px; border: 0; background: none; cursor: pointer; font-size: 14px; font-weight: 700; color: #5A606B; border-bottom: 3px solid transparent; }
+.wnav .fl.on { color: #14161A; border-bottom-color: #2457F5; }
+.wnav .sp { flex: 1; }
+.wnav .view { min-height: 44px; padding: 0 6px 0 14px; border: 0; background: none; cursor: pointer; font-size: 14px; font-weight: 700; color: #2457F5; }
+.wstatus { max-width: 1376px; margin: 0 auto; font-size: 12px; color: #5A606B; padding: 0 0 6px; }
+main.wm { max-width: 1376px; margin: 0 auto; padding: 24px 32px 40px; }
+.wtools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; font-size: 13px; color: #5A606B; }
+.wtools select, .wtools input { font: inherit; font-size: 13px; background: #FFFFFF; color: #14161A; border: 1px solid #E2E5EA; border-radius: 8px; padding: 6px 10px; min-height: 36px; }
+.wtools input { min-width: 260px; }
+.wbody { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.wlist { flex: 1 1 360px; max-width: 460px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.wcard { text-align: left; cursor: pointer; background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.wcard.sel { border-color: #2457F5; box-shadow: 0 0 0 3px #D6E0FD; }
+.wcard .r1 { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.spill { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.wcard .when { font-size: 12px; color: #5A606B; white-space: nowrap; }
+.wcard .tt { font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wcard .pb { font-size: 12px; color: #5A606B; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.bars { display: flex; gap: 3px; }
+.bars i { flex: 1 1 0; height: 6px; border-radius: 3px; background: #E2E5EA; }
+.wcard .now { font-size: 13px; color: #3A3F48; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.achip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; border: 1px solid #E2E5EA; border-radius: 999px; padding: 1px 8px 1px 2px; white-space: nowrap; }
+.av { border-radius: 50%; color: #FFFFFF; font-weight: 700; display: grid; place-items: center; flex: none; }
+.av.s18 { width: 18px; height: 18px; font-size: 10px; } .av.s24 { width: 24px; height: 24px; font-size: 11px; } .av.s32 { width: 32px; height: 32px; font-size: 13px; }
+.adot { width: 6px; height: 6px; border-radius: 50%; }
+.wdet { flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 14px; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+.dh { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between; }
+.dh .l { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.dh h2 { margin: 0; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dh .m { font-size: 13px; color: #5A606B; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.dh .q { font-size: 14px; color: #3A3F48; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dh .r { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dh .r .spill { font-size: 13px; padding: 4px 12px; }
+.resume { font-size: 12px; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; background: #F3F4F6; border-radius: 6px; padding: 6px 10px; border: 0; cursor: pointer; }
+.dlinks { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: #5A606B; align-items: center; }
+.dlinks .lk { background: none; border: 0; padding: 0; color: #2457F5; cursor: pointer; font-size: 13px; }
+.trk { display: flex; overflow-x: auto; padding: 4px 2px 6px; }
+.trk .it { display: flex; align-items: flex-start; flex: 1 0 76px; }
+.trk .it:last-child { flex: 0 0 76px; }
+.trk .sb { flex: 0 0 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
+.trk .c { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; box-sizing: border-box; }
+.trk .lb { font-size: 13px; font-weight: 700; }
+.trk .tx { font-size: 11px; color: #5A606B; text-align: center; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trk .ln { flex: 1 1 8px; height: 2px; margin-top: 17px; background: #E2E5EA; }
+.brief { border: 1px solid #BFE3CC; background: #F1FAF4; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.brief .bt { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; justify-content: space-between; }
+.brief h3 { margin: 0; font-size: 19px; color: #145C33; }
+.brief .tm { font-size: 13px; color: #3A3F48; }
+.brief .sm { margin: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.brief .g2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; }
+.brief .col { display: flex; flex-direction: column; gap: 6px; }
+.brief .hd { font-size: 13px; font-weight: 700; color: #3A3F48; }
+.brief .col > span:not(.hd) { font-size: 14px; overflow-wrap: anywhere; }
+.brief .who { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; overflow-wrap: anywhere; }
+.brief .fls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.brief .fls .f { font-size: 12px; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; background: #FFFFFF; border: 1px solid #D5E9DC; border-radius: 6px; padding: 2px 8px; overflow-wrap: anywhere; }
+.brief .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.brief .mrb { min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 8px; background: #145C33; color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 700; }
+.brief .cpb { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #BFE3CC; background: #FFFFFF; cursor: pointer; font-size: 14px; font-weight: 700; }
+.stg { display: flex; flex-direction: column; gap: 12px; }
+.stg .sh { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.stg h3 { margin: 0; font-size: 18px; }
+.stg .nt { font-size: 14px; color: #3A3F48; }
+.stg .rec { font: 13px/1.55 "IBM Plex Mono", ui-monospace, Menlo, monospace; background: #F3F4F6; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.stg .emp { margin: 0; font-size: 14px; color: #5A606B; }
+.ac { border: 1px solid #E2E5EA; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ac .ah { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.ac .nm { display: flex; flex-direction: column; min-width: 0; flex: 1 1 200px; }
+.ac .nm b { font-size: 15px; } .ac .nm span { font-size: 12px; color: #5A606B; }
+.ac .ft { font-size: 15px; overflow-wrap: anywhere; } .ac .ft span { color: #5A606B; }
+.ac .rs { font-size: 14px; background: #F3F4F6; border-radius: 8px; padding: 8px 12px; overflow-wrap: anywhere; }
+.ac ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.ac li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; overflow-wrap: anywhere; }
+.ac li i { flex: none; width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px); }
+.ac .fs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac .fs span { font-size: 12px; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; background: #F3F4F6; border-radius: 6px; padding: 2px 8px; overflow-wrap: anywhere; }
+.wempty { color: #5A606B; padding: 40px 0; text-align: center; font-size: 14px; }
+.wpager { display: flex; gap: 8px; justify-content: center; align-items: center; font-size: 13px; color: #5A606B; margin-top: 6px; }
+.wpager button { border: 1px solid #E2E5EA; background: #FFFFFF; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.wpager button:disabled { opacity: .4; cursor: default; }
+@keyframes pulse { 50% { opacity: .55; } }
+.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+@media (max-width: 860px) { header.wh, main.wm { padding-left: 16px; padding-right: 16px; } .wlist { max-width: none; } .wdet { padding: 18px; } }
+/* the 전체 요청 기록 view sits in the same page */
+#v-history { max-width: 1376px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<header class="wh">
+  <div class="in">
+    <div class="ttl"><small>개발 세션 현황 · 127.0.0.1:7777</small><h1 id="wTitle">작업 리스트</h1></div>
+    <div class="pills" id="wCounts"></div>
+  </div>
+  <nav class="wnav" aria-label="상태로 거르기"><span id="wFilters" style="display:contents"></span><span class="sp"></span><button type="button" class="view" id="wView"></button></nav>
+  <div class="wstatus" id="status">불러오는 중…</div>
+</header>
+<main class="wm">
+  <section id="v-works">
+    <div class="wtools">
+      <label>기간 <select id="wRange"><option value="today">오늘</option><option value="7d">최근 7일</option><option value="30d">최근 30일</option><option value="all">전체</option></select></label>
+      <label>프로젝트 <select id="wProject"><option value="">전체</option></select></label>
+      <input type="search" id="wQ" placeholder="기능·파일·에이전트·브랜치·세션 ID 검색">
+    </div>
+    <div class="wbody">
+      <section class="wlist" aria-label="작업 목록"><div id="wList" style="display:contents"></div><div class="wpager" id="wPager"></div></section>
+      <section class="wdet" aria-label="작업 상세" id="wDetail"></section>
+    </div>
+  </section>
+  <section id="v-history" hidden>
+    <div class="bar">
+      <label>프로젝트 <select id="hProject"><option value="">전체</option></select></label>
+      <label>보기 <select id="hKind"><option value="code">코드 작업만</option><option value="all">전체 (질문 포함)</option></select></label>
+      <label>상태 <select id="hStatus"><option value="">전체</option><option value="problem">🔴 문제</option><option value="open">🔵 진행·병합 대기</option><option value="merged">✅ 병합됨</option><option value="done">🟢 완료(MR 없음)</option></select></label>
+      <input type="search" id="hQ" placeholder="작업·요청·브랜치·MR·세션 ID 검색">
+      <span id="hTotal"></span>
+    </div>
+    <div id="hList"></div>
+    <div class="pager" id="hPager"></div>
+  </section>
+</main>
+<script>
+const STATES = {
+  needs_human: ["🔴", "사람 필요"], error: ["🔴", "오류로 멈춤"], waiting: ["🟡", "사람 대기"],
+  fixing: ["🟠", "검사 실패 · 고치는 중"], stale: ["🟣", "응답 없음(30분+)"], working: ["🔵", "작업 중"],
+  started: ["🔵", "시작"], done: ["🟢", "완료"], idle: ["🟢", "완료 · 대기"], ended: ["⚪", "종료"],
+};
+const NODE_STATUS = new Set(["done", "active", "wait", "fail", "error", "warn", "blocked", "skip", "todo"]);
+const ICON = { done: "✓", active: "…", wait: "!", fail: "✕", error: "✕", warn: "!", blocked: "✋", skip: "–", todo: "" };
+const opened = new Set();
+const selected = {}; // card id -> node key
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(u || "") ? u : "";
+const dur = sec => sec < 60 ? `${sec}초` : sec < 3600 ? `${Math.floor(sec/60)}분` : `${Math.floor(sec/3600)}시간 ${Math.floor(sec%3600/60)}분`;
+const hhmm = ts => new Date(ts).toLocaleTimeString("ko-KR", {hour: "2-digit", minute: "2-digit"});
+const mmddhhmm = ts => { const d = new Date(ts); return `${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${hhmm(ts)}`; };
+const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const stateOf = s => Object.hasOwn(STATES, s) ? s : "unknown";
+const SRC = { mr: "MR", commit: "커밋", answer: "답변", files: "수정 중", prompt: "요청", now: "진행", qa: "대화" };
+// The title is what was done (MR title, commits, Claude's summary); the prompt stays in the 요청 node.
+const titleHtml = x => `<span class="src ${esc(x.title_src)}" title="제목 출처">${esc(SRC[x.title_src] || "")}</span>${esc(x.title || x.task || "(요청 전)")}`;
+
+// ---- shared pieces --------------------------------------------------------------------------
+function flowHtml(id, nodes, mini) {
+  return `<div class="flow ${mini ? "mini" : ""}">` + nodes.map((n, i, arr) => {
+    const st = NODE_STATUS.has(n.status) ? n.status : "todo";
+    const sel = selected[id] === n.key ? "sel" : "";
+    const link = i ? `<div class="link ${["done","warn","skip","blocked"].includes(arr[i-1].status) && st !== "todo" ? "on" : ""}"></div>` : "";
+    return `<div class="step">${link}<button class="n st-${st} ${sel}" data-c="${esc(id)}" data-k="${esc(n.key)}" title="${esc(n.label)}: ${esc(n.text)}">
+      <span class="dot">${ICON[st]}</span><span class="lbl">${esc(n.label)}</span><span class="txt">${esc(n.text)}</span></button></div>`;
+  }).join("") + `</div>`;
+}
+function panelHtml(id, nodes) {
+  const n = nodes.find(x => x.key === selected[id]);
+  if (!n) return "";
+  let body = esc(n.detail || n.text || "(기록 없음)");
+  if (safeUrl(n.link)) body += `\n<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.link)}</a>`;
+  return `<div class="panel"><b>${esc(n.label)}</b>\n${body}</div>`;
+}
+function mrChip(m) {
+  const cls = m.ci === "failed" && m.state === "opened" ? "cifail" : (m.state || "");
+  const label = { merged: "✓ 병합", opened: m.ci === "failed" ? "✕ CI 실패" : m.ci === "success" ? "병합 가능" : "열림", closed: "닫힘" }[m.state] || "";
+  const inner = `${esc(m.label)}${label ? " " + label : ""}`;
+  return safeUrl(m.url) ? `<a class="chip ${cls}" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : `<span class="chip ${cls}">${inner}</span>`;
+}
+const AG_STATE = { running: ["run", "진행 중"], done: ["", "완료"] };
+function filesHtml(files, max = 8) {
+  if (!files || !files.length) return "";
+  const more = files.length > max ? `<span class="file">외 ${files.length - max}개</span>` : "";
+  return `<div class="files">${files.slice(0, max).map(f => `<span class="file">${esc(f)}</span>`).join("")}${more}</div>`;
+}
+function stepsHtml(steps, max = 12) {
+  if (!steps || !steps.length) return "";
+  const xs = steps.slice(-max);
+  const skipped = steps.length > max ? `<li>… 앞의 ${steps.length - max}단계 생략</li>` : "";
+  return `<ul class="steps">${skipped}${xs.map(st => `<li>${esc(st.icon)} ${esc(st.text)}${st.n > 1 ? " ×" + st.n : ""}</li>`).join("")}</ul>`;
+}
+// One block per agent: who, what it was asked to do, how it ended, files it changed (+ steps).
+function agentsHtml(agents, withSteps) {
+  if (!agents || !agents.length) return "";
+  return `<div class="agents">` + agents.map(a => {
+    const main = a.type === "main";
+    const [cls, st] = main ? ["", ""] : (AG_STATE[a.state] || ["", a.state]);
+    const job = main ? (a.files.length ? `파일 ${a.files.length}개 수정` : "") : esc(a.task || "");
+    return `<div class="ag"><div class="h"><span class="who">${main ? "🧑‍💻 메인 세션" : "🤖 " + esc(a.label)}</span>
+      <span class="job">${job}</span><span class="st ${cls}">${st}${a.tools ? ` · 도구 ${a.tools}회` : ""}</span></div>
+      ${a.summary ? `<div class="sum">↳ ${esc(a.summary)}</div>` : ""}${filesHtml(a.files)}${withSteps ? stepsHtml(a.steps) : ""}</div>`;
+  }).join("") + `</div>`;
+}
+function agentChips(agents) {
+  if (!agents || !agents.length) return "";
+  return `<div class="agchips">` + agents.map(a => a.type === "main"
+    ? `<span class="agchip">🧑‍💻 메인${a.files.length ? " · 파일 " + a.files.length : ""}</span>`
+    : `<span class="agchip sub" title="${esc(a.summary || "")}">🤖 ${esc(a.label)}${a.task ? ": " + esc(a.task) : ""}</span>`).join("") + `</div>`;
+}
+function fillProjects(sel, projects, value) {
+  const want = ["", ...projects].join("|");
+  if (sel.dataset.v !== want) {
+    sel.innerHTML = `<option value="">전체</option>` + projects.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    sel.dataset.v = want;
+  }
+  sel.value = projects.includes(value) ? value : "";
+}
+
+// ---- request history ------------------------------------------------------------------------
+function renderHistory(d) {
+  if (!d) return;
+  fillProjects(document.getElementById("hProject"), d.projects, h.project);
+  document.getElementById("hTotal").textContent = `${d.total}건`;
+  if (!d.items.length) {
+    document.getElementById("hList").innerHTML = `<div class="empty">조건에 맞는 요청이 없습니다.</div>`;
+  } else {
+    document.getElementById("hList").innerHTML = d.items.map(r => {
+      const state = stateOf(r.state);
+      const [icon, label] = STATES[state] || ["⚪", "알 수 없음"];
+      const id = "r:" + r.id;
+      return `<div class="req s-${state}">
+        <div class="row1"><span class="when">${mmddhhmm(r.ts)}</span><span class="title">${titleHtml(r)}</span>
+          <span class="meta">${icon} ${label} · ${esc(r.project)} · ${esc(r.branch)} · ${dur(r.duration)}</span></div>
+        ${agentChips(r.agents)}
+        <div class="row2">${flowHtml(id, r.nodes, true)}<span>${r.mr_items.map(mrChip).join(" ")}</span></div>
+        ${panelHtml(id, r.nodes)}
+        <div class="foot"><code>claude --resume ${esc(r.session)}</code><button class="b" data-copy="claude --resume ${esc(r.session)}">복사</button></div>
+      </div>`;
+    }).join("");
+  }
+  const p = d.page, ps = d.pages;
+  const nums = [...new Set([1, p - 2, p - 1, p, p + 1, p + 2, ps])].filter(x => x >= 1 && x <= ps).sort((a, b) => a - b);
+  let html = `<button class="b" data-page="${p - 1}" ${p <= 1 ? "disabled" : ""}>‹ 이전</button>`;
+  let prev = 0;
+  for (const x of nums) { if (x - prev > 1) html += `<span>…</span>`; html += `<button class="b" data-page="${x}" ${x === p ? "disabled" : ""}>${x}</button>`; prev = x; }
+  html += `<button class="b" data-page="${p + 1}" ${p >= ps ? "disabled" : ""}>다음 ›</button><span>${p} / ${ps} 쪽 · ${d.size}개씩</span>`;
+  document.getElementById("hPager").innerHTML = html;
+}
+
+
+// ---- 작업 리스트 (the approved mockup) ------------------------------------------------------------
+const C = { done: "#1F8A4C", active: "#2457F5", wait: "#B26A00", error: "#C8321E", todo: "#C9CDD4" };
+const NODE_C = { done: C.done, warn: C.wait, active: C.active, wait: C.wait, fail: C.error, error: C.error, blocked: C.error, skip: C.todo, todo: C.todo };
+const GLYPH = { done: "✓", warn: "!", active: "•", wait: "!", fail: "✕", error: "!", blocked: "✋", skip: "–", todo: "" };
+const ST = { work: ["작업 중", "#1A3FB8", "#E6ECFE"], wait: ["병합 대기", "#7A4A00", "#FDF1DC"], need: ["확인 필요", "#A3261A", "#FCE6E3"],
+             merged: ["병합 완료", "#145C33", "#DDF2E5"], done: ["완료", "#3A3F48", "#ECEEF1"] };
+const FILT = [["", "전체"], ["work", "진행 중"], ["wait", "병합 대기"], ["need", "확인 필요"], ["merged", "병합 완료"], ["done", "완료"]];
+const LBL = { request: "요청", impl: "구현", check: "검사", review: "리뷰", commit: "커밋", push: "push", mr: "MR", ci: "CI", merge: "병합" };
+const AG = { main: ["메", "#2D3340"], explore: ["E", "#0F7C80"], "claude-code-guide": ["G", "#6B4FD8"], reviewer: ["R", "#9A4A00"],
+             plan: ["P", "#1A3FB8"], "general-purpose": ["A", "#4b5563"] };
+const AG_MORE = ["#0F7C80", "#6B4FD8", "#9A4A00", "#1A3FB8", "#A3261A", "#145C33"];
+const AG_ST = { running: ["진행 중", "#1A3FB8", "#E6ECFE"], done: ["완료", "#145C33", "#DDF2E5"], error: ["실패", "#A3261A", "#FCE6E3"] };
+const w = { page: 1, range: pref("wRange", "7d"), project: pref("wProject", ""), status: pref("wStatus", ""), q: "", sel: pref("wSel", ""), stage: {} };
+let wd = null;
+
+function avatar(a, size) {
+  const main = a.type === "main" || a.label === "메인 세션";
+  const key = main ? "main" : (a.label || a.type || "").toLowerCase();
+  const [ch, color] = AG[key] || [(a.label || "?").slice(0, 1).toUpperCase(), AG_MORE[[...key].reduce((h, c) => h + c.charCodeAt(0), 0) % AG_MORE.length]];
+  return `<span class="av s${size}" style="background:${color}">${esc(ch)}</span>`;
+}
+const agName = a => a.type === "main" ? "메인 세션" : a.label;
+const agSt = a => AG_ST[a.state] ? a.state : "done";
+function when(t) {
+  const s = Date.now() / 1000 - t, d = new Date(t * 1000);
+  if (s < 60) return "방금";
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  return new Date().toDateString() === d.toDateString() ? `오늘 ${hhmm(d)}` : mmddhhmm(d);
+}
+function spill(st, cls = "") { const [l, fg, bg] = ST[st] || ST.done; return `<span class="spill ${cls}" style="color:${fg};background:${bg}">${l}</span>`; }
+
+function wCard(x) {
+  const bars = x.nodes.map(n => `<i class="${n.status === "active" ? "pulse" : ""}" style="${n.status === "todo" ? "" : `background:${NODE_C[n.status] || C.todo}`}"></i>`).join("");
+  const chips = x.agents.map(a => `<span class="achip">${avatar(a, 18)}${esc(agName(a))}<span class="adot ${a.state === "running" ? "pulse" : ""}" style="background:${a.state === "running" ? C.active : a.state === "error" ? C.error : C.done}"></span></span>`).join("");
+  return `<button type="button" class="wcard ${x.id === w.sel ? "sel" : ""}" data-work="${esc(x.id)}">
+    <div class="r1">${spill(x.st)}<span class="when">${when(x.end)}</span></div>
+    <span class="tt">${esc(x.title)}</span>
+    <span class="pb">${esc(x.project)} · ${esc(x.branch)}</span>
+    <div class="bars" aria-hidden="true">${bars}</div>
+    <span class="now">${esc(x.now)}</span>
+    ${chips ? `<div class="chips">${chips}</div>` : ""}
+  </button>`;
+}
+function stepDot(a, i, n) {
+  if (a.state === "error" && i === n - 1) return C.error;
+  if (a.state === "running" && i === n - 1) return C.active;
+  return C.done;
+}
+function agentCard(a) {
+  const [sl, fg, bg] = AG_ST[agSt(a)];
+  const steps = (a.steps || []).slice(-12);
+  const role = a.type === "main" ? "대화를 이끈 Claude · 구현" : (a.type === "reviewer" || /review/i.test(a.label) ? "검토 담당" : "서브에이전트");
+  return `<article class="ac">
+    <div class="ah">${avatar(a, 32)}<div class="nm"><b>${esc(agName(a))}</b><span>${role}${a.tools ? ` · 도구 ${a.tools}회` : ""}</span></div>
+      <span class="spill" style="color:${fg};background:${bg}">${sl}</span></div>
+    <div class="ft"><span>맡은 기능 · </span><b>${esc(a.feature || "-")}</b></div>
+    ${a.summary ? `<div class="rs">결과: ${esc(a.summary)}</div>` : ""}
+    ${steps.length ? `<ol>${(a.steps.length > steps.length ? `<li><i style="background:${C.todo}"></i><span style="color:#5A606B">… 앞의 ${a.steps.length - steps.length}단계</span></li>` : "") +
+      steps.map((s, i) => `<li><i style="background:${stepDot(a, i, steps.length)}"></i><span style="color:${a.state === "error" && i === steps.length - 1 ? "#A3261A" : "#14161A"}">${esc(s.text)}${s.n > 1 ? " ×" + s.n : ""}</span></li>`).join("")}</ol>` : ""}
+    ${a.files.length ? `<div class="fs">${a.files.slice(0, 14).map(f => `<span>${esc(f)}</span>`).join("")}${a.files.length > 14 ? `<span>외 ${a.files.length - 14}개</span>` : ""}</div>` : ""}
+  </article>`;
+}
+function briefHtml(x) {
+  const b = x.brief;
+  if (!b) return "";
+  const start = new Date(x.t * 1000);
+  const end = b.merged_at ? new Date(b.merged_at) : new Date(x.end * 1000);
+  const secs = Math.max(0, Math.round((end - start) / 1000));
+  const timing = `요청 ${hhmm(start)} → 병합 ${hhmm(end)} · ${dur(secs)}`;
+  const mr = b.mrs.find(m => safeUrl(m.url));
+  const who = b.who.map(v => `<div class="who">${avatar(v, 24)}<span><b>${esc(v.label)}</b> — ${esc(v.summary && v.summary !== v.feature ? v.summary : v.feature)}</span></div>`).join("");
+  return `<div class="brief">
+    <div class="bt"><h3>최종 브리핑</h3><span class="tm">${timing}</span></div>
+    <p class="sm">${esc(b.summary)}</p>
+    <div class="g2">
+      <div class="col"><span class="hd">바뀐 것</span>${b.changes.length ? b.changes.map(c => `<span>· ${esc(c)}</span>`).join("") : `<span>· ${esc(x.title)}</span>`}</div>
+      <div class="col"><span class="hd">검증</span>${b.checks.length ? b.checks.map(c => `<span>✓ ${esc(c)}</span>`).join("") : "<span>· 기록 없음</span>"}${b.mrs.length ? `<span>✓ ${b.mrs.map(m => esc(m.label)).join(" · ")} 병합</span>` : ""}</div>
+    </div>
+    ${who ? `<div class="col"><span class="hd">누가 무엇을 했나</span>${who}</div>` : ""}
+    ${b.files.length ? `<div class="fls"><span class="hd" style="margin-right:4px">파일</span>${b.files.slice(0, 20).map(f => `<span class="f">${esc(f)}</span>`).join("")}${b.files.length > 20 ? `<span class="f">외 ${b.files.length - 20}개</span>` : ""}</div>` : ""}
+    <div class="acts">${mr ? `<a class="mrb" href="${esc(mr.url)}" target="_blank" rel="noopener noreferrer">MR ${esc(mr.label)} 열기</a>` : ""}
+      <button type="button" class="cpb" data-copy="${esc(b.text)}">브리핑 텍스트 복사</button></div>
+  </div>`;
+}
+function stageHtml(x, n) {
+  const ags = (n.agents || []).map(i => x.agents[i]).filter(Boolean);
+  let rec = esc(n.key === "impl" && ags.length ? "" : n.detail || "");
+  if (safeUrl(n.link)) rec += (rec ? "\n" : "") + `<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.link)}</a>`;
+  const note = n.status === "todo" ? "아직 이 단계 전입니다." : (n.text || "이 단계의 기록입니다.");
+  const empty = !ags.length && !rec;
+  return `<div class="stg"><div class="sh"><h3>${esc(LBL[n.key] || n.label)} 단계</h3><span class="nt">${esc(note)}${ags.length ? ` · 에이전트 ${ags.length}` : ""}</span></div>
+    ${ags.map(agentCard).join("")}
+    ${rec ? `<div class="rec">${rec}</div>` : ""}
+    ${empty ? `<p class="emp">${n.status === "todo" ? "" : "이 단계에서 일한 에이전트가 없습니다."}</p>` : ""}</div>`;
+}
+function wDetail(x) {
+  if (!x) return `<div class="wempty">왼쪽에서 작업을 고르세요.</div>`;
+  const selKey = w.stage[x.id] ?? x.nodes[x.cur].key;
+  const sel = x.nodes.find(n => n.key === selKey) || x.nodes[x.cur];
+  const track = x.nodes.map((n, i) => {
+    const filled = n.status !== "todo" && n.status !== "skip";
+    const col = NODE_C[n.status] || C.todo;
+    const style = filled ? `color:#FFFFFF;background:${col};border:2px solid ${col}` : `color:#8A909A;background:#FFFFFF;border:2px ${n.status === "skip" ? "dashed" : "solid"} #C9CDD4`;
+    const ring = n.key === sel.key ? ";box-shadow:0 0 0 4px #D6E0FD" : "";
+    const ln = i < x.nodes.length - 1 ? `<span class="ln" aria-hidden="true" style="${["done", "warn", "skip"].includes(n.status) && x.nodes[i + 1].status !== "todo" ? `background:${C.done}` : ""}"></span>` : "";
+    const ag = n.agents && n.agents.length ? ` · 🤖${n.agents.length}` : "";
+    return `<div class="it" role="listitem"><button type="button" class="sb" data-stage="${esc(n.key)}" aria-label="${esc(LBL[n.key] || n.label)} 단계: ${esc(n.text)}">
+      <span class="c ${n.status === "active" ? "pulse" : ""}" style="${style}${ring}">${GLYPH[n.status] ?? ""}</span><span class="lb">${esc(LBL[n.key] || n.label)}</span><span class="tx">${esc(n.text || " ")}${ag}</span></button>${ln}</div>`;
+  }).join("");
+  return `<div class="dh">
+      <div class="l"><h2 title="${esc(x.title)}">${esc(x.title)}</h2>
+        <span class="m">${esc(x.project)} · ${esc(x.branch)} · 세션 ${esc(x.session.slice(0, 8))}</span>
+        <span class="q" title="${esc(x.task)}">요청: “${esc(x.task)}”</span></div>
+      <div class="r">${spill(x.st)}<button type="button" class="resume" data-copy="claude --resume ${esc(x.session)}" title="눌러서 복사">claude --resume ${esc(x.session.slice(0, 8))}</button></div>
+    </div>
+    <div class="dlinks"><span>${esc(x.note)}</span>${x.mr_items.map(mrChip).join(" ")}<button type="button" class="lk" data-hist-session="${esc(x.session)}">이 세션의 요청 기록 →</button></div>
+    <div class="trk" role="list" aria-label="진행 단계">${track}</div>
+    ${briefHtml(x)}
+    ${stageHtml(x, sel)}`;
+}
+function renderHeader() {
+  const works = tab !== "history";
+  document.getElementById("wTitle").textContent = works ? "작업 리스트" : "전체 요청 기록";
+  document.getElementById("wView").textContent = works ? "전체 요청 기록 →" : "← 작업 리스트";
+  document.getElementById("wCounts").hidden = !works;
+  document.getElementById("wFilters").hidden = !works;
+  const c = (wd && wd.counts) || {};
+  if (!works) { document.getElementById("wFilters").innerHTML = ""; return; }
+  const pills = [["작업 중", c.work, "#1A3FB8", "#E6ECFE"], ["병합 대기", c.wait, "#7A4A00", "#FDF1DC"], ["확인 필요", c.need, "#A3261A", "#FCE6E3"],
+                 ["오늘 병합", wd ? wd.merged_today : 0, "#145C33", "#DDF2E5"]];
+  document.getElementById("wCounts").innerHTML = pills.map(([l, n, fg, bg]) => `<div class="cpill" style="background:${bg}"><b style="color:${fg}">${n || 0}</b><span>${l}</span></div>`).join("");
+  document.getElementById("wFilters").innerHTML = FILT.filter(([k]) => k !== "done" || c.done || w.status === "done").map(([k, l]) =>
+    `<button type="button" class="fl ${w.status === k ? "on" : ""}" data-wst="${k}">${l} ${k ? (c[k] || 0) : (c.all || 0)}</button>`).join("");
+}
+function renderWorks(d) {
+  if (!d) return;
+  setStatus(d);
+  renderHeader();
+  fillProjects(document.getElementById("wProject"), d.projects, w.project);
+  if (!d.items.length) {
+    document.getElementById("wList").innerHTML = `<div class="wempty">${esc(d.label)} 동안 이 조건의 작업이 없습니다.</div>`;
+    document.getElementById("wDetail").innerHTML = wDetail(null);
+    document.getElementById("wPager").innerHTML = "";
+    return;
+  }
+  if (!d.items.some(x => x.id === w.sel)) w.sel = d.items[0].id;
+  document.getElementById("wList").innerHTML = d.items.map(wCard).join("");
+  document.getElementById("wDetail").innerHTML = wDetail(d.items.find(x => x.id === w.sel));
+  document.getElementById("wPager").innerHTML = d.pages > 1
+    ? `<button type="button" data-wpage="${d.page - 1}" ${d.page <= 1 ? "disabled" : ""}>‹ 이전</button><span>${d.page} / ${d.pages} 쪽 · ${d.total}건</span><button type="button" data-wpage="${d.page + 1}" ${d.page >= d.pages ? "disabled" : ""}>다음 ›</button>`
+    : "";
+}
+async function loadWorks() {
+  const qs = new URLSearchParams({ page: w.page, range: w.range, project: w.project, status: w.status, q: w.q });
+  try { wd = await (await fetch("/api/works?" + qs, { cache: "no-store" })).json(); renderWorks(wd); }
+  catch (e) { document.getElementById("status").textContent = "대시보드 서버에 연결할 수 없습니다"; }
+}
+
+const TABS = ["works", "history"];
+let tab = pref("tab", "works");
+const h = { page: 1, project: pref("hProject", ""), kind: pref("hKind", "code"), status: pref("hStatus", ""), q: "" };
+let hist = null;
+
+function setTab(t) {
+  tab = TABS.includes(t) ? t : "works"; save("tab", tab);
+  for (const id of TABS) document.getElementById("v-" + id).hidden = tab !== id;
+  renderHeader();
+  load();
+}
+document.getElementById("wView").onclick = () => setTab(tab === "history" ? "works" : "history");
+document.getElementById("wRange").value = w.range;
+document.getElementById("wRange").onchange = e => { w.range = e.target.value; w.page = 1; save("wRange", w.range); loadWorks(); };
+document.getElementById("wProject").onchange = e => { w.project = e.target.value; w.page = 1; save("wProject", w.project); loadWorks(); };
+let wTimer;
+document.getElementById("wQ").oninput = e => { clearTimeout(wTimer); wTimer = setTimeout(() => { w.q = e.target.value.trim(); w.page = 1; loadWorks(); }, 300); };
+document.getElementById("hKind").value = h.kind;
+document.getElementById("hStatus").value = h.status;
+for (const [elId, key] of [["hProject", "project"], ["hKind", "kind"], ["hStatus", "status"]]) {
+  document.getElementById(elId).onchange = e => { h[key] = e.target.value; h.page = 1; save(elId, h[key]); loadHistory(); };
+}
+let qTimer;
+document.getElementById("hQ").oninput = e => { clearTimeout(qTimer); qTimer = setTimeout(() => { h.q = e.target.value.trim(); h.page = 1; loadHistory(); }, 300); };
+
+document.addEventListener("click", e => {
+  const copy = e.target.closest("[data-copy]");
+  if (copy) {
+    const was = copy.textContent;
+    navigator.clipboard?.writeText(copy.dataset.copy).then(() => { copy.textContent = "복사됨"; setTimeout(() => copy.textContent = was, 1200); });
+    return;
+  }
+  const wc = e.target.closest("button[data-work]");
+  if (wc) { w.sel = wc.dataset.work; save("wSel", w.sel); renderWorks(wd); if (innerWidth <= 860) document.getElementById("wDetail").scrollIntoView({ behavior: "smooth" }); return; }
+  const tk = e.target.closest("button[data-stage]");
+  if (tk) { w.stage[w.sel] = tk.dataset.stage; renderWorks(wd); return; }
+  const ws = e.target.closest("button[data-wst]");
+  if (ws) { w.status = ws.dataset.wst; w.page = 1; save("wStatus", w.status); loadWorks(); return; }
+  const wp = e.target.closest("button[data-wpage]");
+  if (wp && !wp.disabled) { w.page = +wp.dataset.wpage; loadWorks(); window.scrollTo(0, 0); return; }
+  const pg = e.target.closest("button[data-page]");
+  if (pg && !pg.disabled) { h.page = +pg.dataset.page; loadHistory(); window.scrollTo(0, 0); return; }
+  const hs = e.target.closest("button[data-hist-session]");
+  if (hs) { h.q = hs.dataset.histSession; document.getElementById("hQ").value = h.q; h.kind = "all"; document.getElementById("hKind").value = "all"; h.page = 1; setTab("history"); return; }
+  const nd = e.target.closest("button.n");
+  if (nd) { const id = nd.dataset.c; selected[id] = selected[id] === nd.dataset.k ? null : nd.dataset.k; renderHistory(hist); }
+});
+
+function setStatus(d) {
+  if (d.telegram === undefined) return;
+  document.getElementById("status").textContent =
+    `${new Date().toLocaleTimeString("ko-KR")} 갱신 · 텔레그램 ${d.telegram ? "켜짐" : "꺼짐"} · GitLab CI ${d.gitlab ? "연결됨" : "꺼짐 (harness/gitlab.env 없음)"}`;
+}
+async function loadHistory() {
+  const qs = new URLSearchParams({page: h.page, project: h.project, kind: h.kind, status: h.status, q: h.q});
+  try { hist = await (await fetch("/api/requests?" + qs, {cache: "no-store"})).json(); setStatus(hist); renderHistory(hist); }
+  catch (e) { document.getElementById("status").textContent = "대시보드 서버에 연결할 수 없습니다"; }
+}
+function load() { tab === "history" ? loadHistory() : loadWorks(); }
+// #works and #history open that view directly (e.g. http://127.0.0.1:7777/#history);
+// #work=<id> opens one piece of work (id as the API gives it: session:request), with the 전체 range
+const fromHash = decodeURIComponent(location.hash.slice(1));
+if (fromHash.startsWith("work=")) { w.sel = fromHash.slice(5); w.range = "all"; w.status = ""; document.getElementById("wRange").value = "all"; }
+setTab(TABS.includes(fromHash) ? fromHash : fromHash.startsWith("work=") ? "works" : tab);
+// Do not redraw while text is being selected or a field is in use, so copying and typing are not lost.
+setInterval(() => { if (!String(getSelection()) && !["INPUT", "SELECT"].includes(document.activeElement?.tagName)) load(); }, 5000);
+</script>
+</body>
+</html>
