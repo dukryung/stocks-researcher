@@ -24,7 +24,11 @@ export async function askClaude<T>(prompt: string, schema: object, model = "sonn
   ];
 
   const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawn(CLAUDE_BIN, args, { stdio: ["pipe", "pipe", "pipe"] });
+    // STOCKS_COLLECT_LOOP=1: claude-harness 가 이 세션을 개발 세션으로 기록·검사하지 않게 한다 (.claude/harness.conf).
+    const child = spawn(CLAUDE_BIN, args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { ...process.env, STOCKS_COLLECT_LOOP: "1" },
+    });
     let out = "";
     let err = "";
     const timer = setTimeout(() => {

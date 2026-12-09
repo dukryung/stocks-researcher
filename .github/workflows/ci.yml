@@ -1,0 +1,23 @@
+name: CI
+
+# PR 과 main 에서 lint · 타입 검사 · 빌드. 로컬 하네스 검사(.claude/harness.conf)는 실행 중인 웹서버 때문에
+# 빌드를 빼므로, 빌드는 여기서 확인한다. 페이지가 모두 동적이라 빌드에 DB 가 필요 없다.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run build

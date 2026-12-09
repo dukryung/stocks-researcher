@@ -45,3 +45,7 @@ next-env.d.ts
 
 # 수집·웹서버 로그
 /logs
+
+# Claude Code 작업용 worktree 와 내부 쓰기 기록 (하네스 파일 .claude/hooks 등은 커밋한다)
+/.claude/worktrees/
+/.claude/.cc-writes/
