@@ -4,6 +4,7 @@ import MacroIndicatorGrid, { MacroIndicatorSkeleton } from "@/components/MacroIn
 import MacroSection from "@/components/MacroSection";
 import PriceGrid, { PriceGridSkeleton } from "@/components/PriceGrid";
 import PrinciplesHero from "@/components/PrinciplesHero";
+import TrendsSection, { TrendsHeader, TrendsSkeleton } from "@/components/TrendsSection";
 import { Section, SectionHeader } from "@/components/ui";
 import { COMPANIES } from "@/lib/companies";
 import { formatBriefingDate, todayKst } from "@/lib/format";
@@ -50,6 +51,12 @@ export default async function Home() {
             </Suspense>
           }
         />
+        <div id="trends" className="mt-10 flex scroll-mt-14 flex-col gap-10 border-t border-line-strong pt-20">
+          <TrendsHeader />
+          <Suspense fallback={<TrendsSkeleton />}>
+            <TrendsSection />
+          </Suspense>
+        </div>
       </Section>
 
       <Section id="prices">
