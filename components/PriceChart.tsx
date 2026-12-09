@@ -22,21 +22,22 @@ export default function PriceChart({ data, currency }: { data: PricePoint[]; cur
 
   return (
     <div>
-      <div className="mb-3 flex gap-1" role="group" aria-label="기간">
+      <div className="mb-5 flex w-fit gap-1 rounded-full bg-line p-1" role="group" aria-label="기간">
         {RANGES.map((r) => (
           <button
             key={r.days}
+            type="button"
             onClick={() => setDays(r.days)}
             aria-pressed={days === r.days}
-            className={`rounded-md px-2.5 py-1 text-sm ${
-              days === r.days ? "bg-accent-soft font-semibold text-accent" : "text-ink-2 hover:text-ink"
+            className={`min-h-9 rounded-full px-4 text-sm ${
+              days === r.days ? "bg-surface font-semibold text-ink shadow-[0_1px_3px_rgba(0,0,0,0.12)]" : "text-ink-2 hover:text-ink"
             }`}
           >
             {r.label}
           </button>
         ))}
       </div>
-      <div className="h-64" role="img" aria-label={`종가 추이 ${points[0].date} ~ ${points.at(-1)!.date}`}>
+      <div className="h-72" role="img" aria-label={`종가 추이 ${points[0].date} ~ ${points.at(-1)!.date}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />

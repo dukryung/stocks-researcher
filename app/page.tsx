@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import BriefingView from "@/components/BriefingView";
-import MacroIndicatorGrid from "@/components/MacroIndicatorGrid";
+import MacroIndicatorGrid, { MacroIndicatorSkeleton } from "@/components/MacroIndicatorGrid";
 import MacroSection from "@/components/MacroSection";
-import PriceGrid from "@/components/PriceGrid";
-import PrinciplesCard from "@/components/PrinciplesCard";
-import { formatBriefingDate } from "@/lib/format";
+import PriceGrid, { PriceGridSkeleton } from "@/components/PriceGrid";
+import PrinciplesHero from "@/components/PrinciplesHero";
+import { Section, SectionHeader } from "@/components/ui";
+import { formatBriefingDate, todayKst } from "@/lib/format";
 import { fetchMacroIndicators, type MacroValue } from "@/lib/macro";
 import { getBriefing, getBriefingArticles, getMacroArticles, getPrinciples } from "@/lib/queries";
 import { fetchAllQuotes } from "@/lib/quotes";
@@ -25,59 +26,62 @@ async function LiveMacroIndicators({ snapshot }: { snapshot: Record<string, Macr
   return <MacroIndicatorGrid values={values} />;
 }
 
-function LoadingBox({ text }: { text: string }) {
-  return <p className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-3">{text}</p>;
-}
-
 export default async function Home() {
   const [principles, briefing] = await Promise.all([getPrinciples(), getBriefing()]);
   const [articles, macroArticles] = briefing
-    ? await Promise.all([getBriefingArticles(briefing.date), getMacroArticles(briefing.date)])
+    ? await Promise.all([getBriefingArticles(briefing.date), getMacroArticles(briefing.date, 6)])
     : [[], []];
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const isToday = briefing?.date === todayKst();
 
   return (
-    <div className="space-y-8">
-      <PrinciplesCard principles={principles} />
-      <MacroSection
-        summary={briefing?.macro ?? null}
-        articles={macroArticles}
-        generatedAt={briefing?.macro ? briefing.created_at : null}
-        indicatorsNote="지표는 실시간 · 1분 캐시 · 미국 지표는 현지 기준 (이름에 마우스를 올리면 시각 표시) · 출처: 네이버 증권"
-        indicators={
-          <Suspense fallback={<LoadingBox text="지표를 불러오는 중..." />}>
-            <LiveMacroIndicators snapshot={briefing?.macro?.indicators ?? {}} />
-          </Suspense>
-        }
-      />
-      <Suspense
-        fallback={
-          <section>
-            <h2 className="mb-3 text-lg font-bold">주가</h2>
-            <LoadingBox text="시세를 불러오는 중..." />
-          </section>
-        }
-      >
-        <LivePriceGrid />
-      </Suspense>
-      <section>
-        <h2 className="mb-3 text-lg font-bold">오늘의 브리핑</h2>
+    <>
+      <PrinciplesHero principles={principles} />
+
+      <Section id="macro" alt>
+        <MacroSection
+          summary={briefing?.macro ?? null}
+          articles={macroArticles}
+          generatedAt={briefing?.macro ? briefing.created_at : null}
+          indicatorsNote="지표는 실시간 · 1분 캐시 · 미국 지표는 현지 기준 (이름에 마우스를 올리면 시각) · 출처: 네이버 증권"
+          indicators={
+            <Suspense fallback={<MacroIndicatorSkeleton />}>
+              <LiveMacroIndicators snapshot={briefing?.macro?.indicators ?? {}} />
+            </Suspense>
+          }
+        />
+      </Section>
+
+      <Section id="prices">
+        <SectionHeader
+          eyebrow="관심 기업 14곳"
+          title="주가."
+          aside={<p className="text-xs text-ink-3">실시간 · 1분 캐시 · 출처: 네이버 증권, Sina 금융</p>}
+        />
+        <Suspense fallback={<PriceGridSkeleton />}>
+          <LivePriceGrid />
+        </Suspense>
+      </Section>
+
+      <Section id="briefing" alt>
         {!briefing ? (
-          <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-2">
-            아직 생성된 브리핑이 없습니다. 매일 08:30에 자동으로 수집되며, 지금 바로 만들려면 터미널에서{" "}
-            <code className="rounded bg-bg px-1">npm run collect</code> 를 실행하세요.
-          </p>
+          <>
+            <SectionHeader title="오늘의 핵심." />
+            <p className="rounded-[28px] bg-surface p-10 text-[17px] text-ink-2">
+              아직 생성된 브리핑이 없습니다. 매일 08:30에 자동으로 수집되며, 지금 바로 만들려면 터미널에서{" "}
+              <code className="rounded bg-alt px-1.5">npm run collect</code> 를 실행하세요.
+            </p>
+          </>
         ) : (
           <>
-            {briefing.date !== today && (
-              <p className="mb-3 rounded-lg bg-accent-soft px-4 py-2 text-sm text-accent">
-                오늘 브리핑은 아직 생성되지 않았습니다. 가장 최근 브리핑({formatBriefingDate(briefing.date)})을 보여드립니다.
+            {!isToday && (
+              <p className="rounded-full bg-accent-soft px-5 py-2.5 text-sm text-accent">
+                오늘 브리핑은 아직 만들어지지 않았습니다. 가장 최근 브리핑({formatBriefingDate(briefing.date)})을 보여드립니다.
               </p>
             )}
-            <BriefingView briefing={briefing} articles={articles} />
+            <BriefingView briefing={briefing} articles={articles} title={isToday ? "오늘의 핵심." : "최근 핵심."} />
           </>
         )}
-      </section>
-    </div>
+      </Section>
+    </>
   );
 }
