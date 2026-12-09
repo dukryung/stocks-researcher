@@ -40,9 +40,14 @@ function niceTicks(rows: Row[], keys: string[], zero: boolean): number[] {
   return ticks;
 }
 
+// 눈금 간격을 정확히 나타내는 소수 자릿수 (간격 0.25 → 2자리, 2.5 → 1자리)
 function tickDecimals(ticks: number[]): number {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
-  return step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  for (let d = 0; d <= 4; d++) {
+    const scaled = step * 10 ** d;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-6) return d;
+  }
+  return 4;
 }
 
 function lastIndex(rows: Row[], key: string): number {

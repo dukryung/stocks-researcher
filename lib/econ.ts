@@ -22,13 +22,17 @@ async function fetchFred(id: string, start: string): Promise<Obs[]> {
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`FRED ${id} ${res.status}`);
-  const lines = (await res.text()).trim().split("\n").slice(1);
+  // 줄 끝이 CRLF 여도 "\r" 이 0 으로 읽히지 않게 줄과 값을 모두 trim 한다.
+  const [header, ...lines] = (await res.text()).trim().split(/\r?\n/).map((l) => l.trim());
+  // 점검·차단 페이지처럼 200 이지만 CSV 가 아닌 응답은 오류로 보고 캐시하지 않는다.
+  if (header !== `observation_date,${id}`) throw new Error(`FRED ${id}: CSV 가 아닌 응답 (${header?.slice(0, 60)})`);
   // 휴장일 등은 값이 비어 있다.
   const data = lines
-    .map((l) => l.split(","))
-    .filter(([, v]) => v !== undefined && v !== "" && v !== ".")
+    .map((l) => l.split(",").map((c) => c.trim()))
+    .filter(([date, v]) => /^\d{4}-\d{2}-\d{2}$/.test(date ?? "") && v !== undefined && v !== "" && v !== ".")
     .map(([date, v]) => ({ date, value: Number(v) }))
     .filter((o) => Number.isFinite(o.value));
+  if (data.length === 0) throw new Error(`FRED ${id}: 관측값 없음`);
   cache.set(key, { at: Date.now(), data });
   return data;
 }
@@ -43,9 +47,20 @@ function yoy(series: Obs[]): Obs[] {
   });
 }
 
-// 전월 대비 증감. 월별 수준 계열용.
+function prevMonth(date: string): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7));
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+// 전월 대비 증감. 월별 수준 계열용. 직전 달이 빠져 있으면(셧다운 등) 두 달치 증감이 한 달 값으로
+// 보이지 않도록 그 달은 건너뛴다.
 function monthlyChange(series: Obs[]): Obs[] {
-  return series.slice(1).map((o, i) => ({ date: o.date, value: o.value - series[i].value }));
+  const byMonth = new Map(series.map((o) => [o.date.slice(0, 7), o.value]));
+  return series.flatMap((o) => {
+    const prev = byMonth.get(prevMonth(o.date));
+    return prev === undefined ? [] : [{ date: o.date, value: o.value - prev }];
+  });
 }
 
 const since = (series: Obs[]) => series.filter((o) => o.date >= TREND_START);
