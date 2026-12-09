@@ -53,7 +53,7 @@ Mac이 08:30에 잠자기 상태였다면 깨어난 직후 수집이 실행된�
 ## 수집 옵션
 
 ```bash
-npm run collect -- --since-hours=48      # 최근 48시간 기사 대상 (기본: 마지막 브리핑 이후, 최대 72시간)
+npm run collect -- --since-hours=48      # 최근 48시간 기사 대상 (기본: 최근 72시간, 이미 분류한 기사는 건너뜀)
 npm run collect -- --only=nvidia,amd     # 일부 기업만
 npm run collect -- --only=macro          # 매크로 시황만
 ```

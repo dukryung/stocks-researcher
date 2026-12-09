@@ -3,7 +3,7 @@
 //   2. 처음 보는 기사만 claude CLI 로 분류 + 한국어 요약
 //   3. 주가·매크로 지표 스냅샷 + 오늘의 핵심·매크로 시황 요약을 briefings 에 저장
 //
-// 옵션: --since-hours=N        마지막 브리핑 대신 최근 N시간 기사를 대상으로 한다.
+// 옵션: --since-hours=N        기본 72시간 대신 최근 N시간 기사를 대상으로 한다.
 //       --only=nvidia,amd,macro 일부 기업(또는 macro)만 처리한다 (테스트용).
 
 import { askClaude } from "../lib/claude";
@@ -23,8 +23,10 @@ import { fetchAllQuotes } from "../lib/quotes";
 import type { Category } from "../lib/categories";
 
 const CONCURRENCY = 3;
-const DEFAULT_LOOKBACK_HOURS = 36;
-const MAX_LOOKBACK_HOURS = 72; // 월요일 아침엔 주말 기사까지 포함된다
+// 매번 Google News 검색 범위(when:3d)와 같은 72시간을 본다. 이미 분류한 기사는 url 로 걸러지므로
+// Claude 에는 새 기사만 간다. 마지막 실행 시각을 기준으로 삼으면 --only 시험 실행이나 일부 기업이
+// 실패한 실행이 기준을 앞당겨, 다른 기업의 그 사이 기사가 영영 빠진다.
+const LOOKBACK_HOURS = 72;
 
 const pool = getPool();
 
@@ -40,17 +42,9 @@ function log(...args: unknown[]) {
   console.log(new Date().toISOString(), ...args);
 }
 
-async function resolveSince(): Promise<Date> {
-  const now = Date.now();
-  const hours = arg("since-hours");
-  if (hours) return new Date(now - Number(hours) * 3_600_000);
-  const { rows } = await pool.query<{ created_at: Date }>(
-    "SELECT created_at FROM briefings ORDER BY created_at DESC LIMIT 1",
-  );
-  const floor = now - MAX_LOOKBACK_HOURS * 3_600_000;
-  if (!rows[0]) return new Date(now - DEFAULT_LOOKBACK_HOURS * 3_600_000);
-  // 1시간 겹치게 잡는다. 이미 저장된 기사는 url 로 걸러진다.
-  return new Date(Math.max(rows[0].created_at.getTime() - 3_600_000, floor));
+function resolveSince(): Date {
+  const hours = Number(arg("since-hours") ?? LOOKBACK_HOURS);
+  return new Date(Date.now() - hours * 3_600_000);
 }
 
 interface Classified {
@@ -315,7 +309,7 @@ async function runPool<T>(items: T[], worker: (item: T) => Promise<void>) {
 
 async function main() {
   const briefingDate = todayKst();
-  const since = await resolveSince();
+  const since = resolveSince();
   const only = arg("only")?.split(",");
   const targets = only ? COMPANIES.filter((c) => only.includes(c.id)) : COMPANIES;
   const withMacro = !only || only.includes(MACRO_ID);
@@ -344,7 +338,15 @@ async function main() {
   await macroTask;
 
   const [quotes, indicators] = await Promise.all([fetchAllQuotes(), fetchMacroIndicators()]);
-  const headline = await buildHeadline(briefingDate);
+  // 핵심 요약이 실패해도 브리핑 행은 저장한다. 기사는 이미 저장돼 다음 실행에서 다시 분류되지 않으므로,
+  // 행이 없으면 그날 기사가 화면에서 사라진다.
+  let headline: string | null = null;
+  try {
+    headline = await buildHeadline(briefingDate);
+  } catch (e) {
+    failures.push("headline");
+    console.error("[headline] 핵심 요약 실패:", e instanceof Error ? e.message : e);
+  }
   let macro: MacroSummary | null = null;
   if (withMacro) {
     try {
@@ -356,17 +358,17 @@ async function main() {
   }
 
   // 같은 날 다시 실행하면 새 소식이 있는 기업 요약만 덮어쓰고 주가·핵심 요약·매크로 시황은 갱신한다.
-  // 매크로 시황 생성에 실패하면 기존 값을 유지한다.
+  // 핵심 요약·매크로 시황 생성에 실패하면 기존 값을 유지한다 (처음이면 핵심 요약은 안내 문구).
   await pool.query(
     `INSERT INTO briefings (date, headline_ko, company_summaries, prices, macro, created_at)
-     VALUES ($1, $2, $3, $4, $5, now())
+     VALUES ($1, COALESCE($2::text, $6::text), $3, $4, $5, now())
      ON CONFLICT (date) DO UPDATE SET
-       headline_ko = EXCLUDED.headline_ko,
+       headline_ko = COALESCE($2::text, briefings.headline_ko),
        company_summaries = briefings.company_summaries || EXCLUDED.company_summaries,
        prices = EXCLUDED.prices,
        macro = COALESCE(EXCLUDED.macro, briefings.macro),
        created_at = now()`,
-    [briefingDate, headline, summaries, quotes, macro],
+    [briefingDate, headline, summaries, quotes, macro, "핵심 요약을 만들지 못했습니다. 아래 기사 목록을 확인하세요."],
   );
 
   log(`브리핑 ${briefingDate} 저장 완료${failures.length ? ` (실패: ${failures.join(", ")})` : ""}`);
