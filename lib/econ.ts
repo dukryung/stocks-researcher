@@ -86,8 +86,12 @@ export interface TrendChart {
   rows: Record<string, string | number | null>[];
   step?: string[]; // 계단형으로 그릴 계열 (기준금리)
   zeroLine?: boolean;
+  // summary "sum" 에 쓰는 올해 누적. 월별 증감의 합이 아니라 수준 차이로 계산해 빠진 달이 있어도 맞다.
+  total?: number;
   error?: string;
 }
+
+type Loaded = { key: string; data: Obs[] }[] | { series: { key: string; data: Obs[] }[]; total?: number };
 
 function merge(series: { key: string; data: Obs[] }[]) {
   const rows = new Map<string, Record<string, string | number | null>>();
@@ -107,12 +111,11 @@ function merge(series: { key: string; data: Obs[] }[]) {
     });
 }
 
-async function chart(
-  base: Omit<TrendChart, "rows" | "error">,
-  load: () => Promise<{ key: string; data: Obs[] }[]>,
-): Promise<TrendChart> {
+async function chart(base: Omit<TrendChart, "rows" | "error" | "total">, load: () => Promise<Loaded>): Promise<TrendChart> {
   try {
-    return { ...base, rows: merge(await load()) };
+    const loaded = await load();
+    if (Array.isArray(loaded)) return { ...base, rows: merge(loaded) };
+    return { ...base, rows: merge(loaded.series), total: loaded.total };
   } catch (e) {
     console.error(`[econ] ${base.id}:`, e);
     return { ...base, rows: [], error: "데이터를 불러오지 못했습니다" };
@@ -197,7 +200,16 @@ export async function fetchTrendCharts(): Promise<TrendChart[]> {
         series: [{ key: "payrolls", label: "고용 증감", slot: 1 }],
         zeroLine: true,
       },
-      async () => [{ key: "payrolls", data: since(monthlyChange(await fetchFred("PAYEMS", "2025-12-01"))) }],
+      async () => {
+        const levels = await fetchFred("PAYEMS", "2025-12-01");
+        const base = levels.find((o) => o.date.startsWith("2025-12"));
+        const latest = levels.at(-1);
+        return {
+          series: [{ key: "payrolls", data: since(monthlyChange(levels)) }],
+          // 2025년 12월 수준이 없으면 누적은 표시하지 않는다
+          total: base && latest && latest !== base ? latest.value - base.value : undefined,
+        };
+      },
     ),
     chart(
       {

@@ -74,8 +74,8 @@ function summaryText(chart: Chart, key: string): string | null {
   const last = rows[b][key] as number;
   const since = `${fmtDate(String(rows[a].date), { ...chart, frequency: "monthly" }).replace("2026년 ", "")} 대비`;
   if (chart.summary === "sum") {
-    const total = rows.reduce((s, r) => s + (typeof r[key] === "number" ? (r[key] as number) : 0), 0);
-    return `올해 누적 ${signed(total, 0)}${chart.unit}`;
+    // 서버에서 수준 차이로 계산한 값 (월별 합은 빠진 달이 있으면 틀린다)
+    return chart.total === undefined ? null : `올해 누적 ${signed(chart.total, 0)}${chart.unit}`;
   }
   if (chart.summary === "pct") return `${since} ${signed((last / first - 1) * 100, 1)}%`;
   return `${since} ${signed(last - first, 2)}%p`;
