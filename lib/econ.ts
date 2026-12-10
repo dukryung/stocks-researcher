@@ -1,6 +1,6 @@
 // "올해의 흐름" 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
-// 화면은 시간축을 공유하는 창 4개: ① 금리·물가·고용(모두 %) ② 나스닥 ③ S&P 500(지수 그대로) ④ 유가(WTI·브렌트).
-//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수·유가 → 종가 그대로.
+// 화면은 시간축을 공유하는 창 5개: ① 금리·물가·고용(모두 %) ② 신규 실업수당 청구(건수) ③ 나스닥 ④ S&P 500(지수 그대로)
+// ⑤ 유가(WTI·브렌트). 금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 청구 건수·주가 지수·유가 → 그대로.
 // FRED 는 하루 한두 번 갱신되므로 계열별로 6시간 메모리에 캐시한다.
 
 export const TREND_START = "2026-01-01";
@@ -65,8 +65,8 @@ function withDecisions(series: Obs[], bound: "lower" | "upper"): Obs[] {
   return [...series, ...extra];
 }
 
-// rates·macro: 맨 위 % 창 / stocks: 지수마다 창 하나 / oil: 유가 창 하나(WTI·브렌트, 달러/배럴)
-export type TrendGroup = "rates" | "macro" | "stocks" | "oil";
+// rates·macro: 맨 위 % 창 / claims: 신규 실업수당 청구 창(건수) / stocks: 지수마다 창 하나 / oil: 유가 창 하나(WTI·브렌트, 달러/배럴)
+export type TrendGroup = "rates" | "macro" | "claims" | "stocks" | "oil";
 
 export interface TrendSeries {
   key: string;
@@ -76,6 +76,7 @@ export interface TrendSeries {
   slot: number;
   basis: string; // % 의 의미
   monthly?: boolean;
+  weekly?: boolean; // 주간 지표: 기준일이 토요일(주 마지막 날)이라 다음 값까지 이어 그린다
   step?: boolean;
 }
 
@@ -133,6 +134,25 @@ const SERIES: (TrendSeries & { load: () => Promise<Obs[]> })[] = [
     basis: "전년 대비 증가율",
     monthly: true,
     load: async () => since(yoy(await fetchFred("PAYEMS", "2025-01-01"))),
+  },
+  // 신규 실업수당 청구 (주간, 계절조정, 건수): 주간 수치와 4주 이동평균
+  {
+    key: "claims",
+    label: "주간 청구",
+    group: "claims",
+    slot: 1,
+    basis: "주간 신규 실업수당 청구 건수 (계절조정)",
+    weekly: true,
+    load: () => fetchFred("ICSA", TREND_START),
+  },
+  {
+    key: "claims4w",
+    label: "4주 평균",
+    group: "claims",
+    slot: 2,
+    basis: "4주 이동평균",
+    weekly: true,
+    load: () => fetchFred("IC4WSA", TREND_START),
   },
   // 주가 지수는 % 가 아니라 종가 그대로, 각자 아래 창에 그린다.
   {
