@@ -67,7 +67,8 @@ function tickDecimals(ticks: number[]): number {
 }
 
 // 각 날짜에서 그 시점까지의 마지막 값 (월별 지표는 다음 발표 전까지, 지수는 휴장일에 직전 종가).
-// `${key}@` 에 그 값의 실제 날짜를 함께 둔다 (머리말에 "n월 n일 종가" 로 보이기 위해).
+// `${key}@` 에 그 값의 실제 날짜를 (머리말 "n월 n일 종가" 용),
+// `${key}~` 에 그날 실제로 있는 값만 둔다 (가격 선은 휴장일에 평평한 점을 찍지 않고 이어 그리게).
 function carryForward(rows: Row[], keys: string[]): Row[] {
   const last: Record<string, number | null> = {};
   const lastDate: Record<string, string | null> = {};
@@ -80,6 +81,7 @@ function carryForward(rows: Row[], keys: string[]): Row[] {
       }
       out[k] = last[k] ?? null;
       out[`${k}@`] = lastDate[k] ?? null;
+      out[`${k}~`] = typeof r[k] === "number" ? (r[k] as number) : null;
     }
     return out;
   });
@@ -111,9 +113,11 @@ function Pane({
   decisions,
   showMarks,
   showXAxis,
+  rawLines = false,
   onHover,
   onLeave,
 }: {
+  rawLines?: boolean; // 가격 창: 실제 값이 있는 날만 점을 찍는다 (다른 시장만 열린 날 평평해지지 않게)
   title: string;
   header: ReactNode;
   rows: Row[];
@@ -178,7 +182,7 @@ function Pane({
             {lines.map((s) => (
               <Line
                 key={s.key}
-                dataKey={s.key}
+                dataKey={rawLines ? `${s.key}~` : s.key}
                 name={s.label}
                 type={s.step || s.monthly ? "stepAfter" : "linear"}
                 stroke={COLOR(s.slot)}
@@ -283,7 +287,11 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
   // 가격 창 머리말: 십자선 날짜 값 + 실제 종가 날짜 + 보이는 기간의 등락률. 선이 여럿이면(유가) 선마다 한 줄.
   function priceHeader(pane: (typeof pricePanes)[number]) {
     const multi = pane.lines.length > 1;
-    const closeDate = at?.[`${pane.lines[0].key}@`];
+    // 선마다 실제 종가 날짜가 다를 수 있다 (WTI·브렌트는 FRED 에 따로 올라온다).
+    // 모두 같으면 한 번만, 다르면 값마다 날짜를 붙인다.
+    const dates = pane.lines.map((s) => at?.[`${s.key}@`]).filter((d): d is string => typeof d === "string");
+    const sameDate = dates.length > 0 && dates.every((d) => d === dates[0]);
+    const closeDate = sameDate ? dates[0] : null;
     return (
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 tabular-nums">
         <h3 className="text-[17px] font-semibold tracking-[-0.02em]">
@@ -303,6 +311,9 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
                 </span>
               )}
               {typeof v === "number" && <span className="text-[17px] font-semibold">{priceText(v, pane.money)}</span>}
+              {!sameDate && typeof at?.[`${s.key}@`] === "string" && (
+                <span className="text-sm text-ink-3">({fmtDate(String(at[`${s.key}@`]))})</span>
+              )}
               {change !== null && (
                 <span className={`text-sm font-medium ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-ink-3"}`}>
                   {change > 0 ? "▲" : change < 0 ? "▼" : "–"} {Math.abs(change).toFixed(2)}%
@@ -411,6 +422,7 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
             decisions={decisions}
             showMarks={false}
             showXAxis={i === pricePanes.length - 1}
+            rawLines
             onHover={onHover}
             onLeave={onLeave}
           />
