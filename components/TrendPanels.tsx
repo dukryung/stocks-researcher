@@ -4,12 +4,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Brush, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { CombinedTrend, RateDecision, TrendSeries } from "@/lib/econ";
 
-// 올해의 흐름: TradingView 분할 창처럼 시간축을 공유하는 창 3개.
-//   ① 금리·물가·고용 (모두 %, 범례로 선 켜기/끄기)  ② 나스닥 종합 (지수)  ③ S&P 500 (지수)
-// - 세 창은 같은 데이터 배열을 같은 구간으로 잘라 쓰고 syncId 로 묶여, 십자선이 함께 움직인다.
-// - 맨 아래 브러시나 기간 버튼으로 구간을 바꾸면 세 창이 함께 확대·이동한다.
+// 올해의 흐름: TradingView 분할 창처럼 시간축을 공유하는 창들.
+//   ① 금리·물가·고용 (모두 %, 범례로 선 켜기/끄기)  ② 나스닥 종합 (지수)  ③ S&P 500 (지수)  ④ 유가 (WTI·브렌트, 달러/배럴)
+// - 모든 창은 같은 데이터 배열을 같은 구간으로 잘라 쓰고 syncId 로 묶여, 십자선이 함께 움직인다.
+// - 맨 아래 브러시나 기간 버튼으로 구간을 바꾸면 모든 창이 함께 확대·이동한다.
 // - 값은 툴팁 상자 대신 각 창 머리말에 십자선 날짜 기준으로 보인다.
-// - y축 폭을 같게 둬서 세 창의 날짜 위치가 세로로 정확히 맞는다.
+// - y축 폭을 같게 둬서 모든 창의 날짜 위치가 세로로 정확히 맞는다.
 
 type Row = Record<string, string | number | null>;
 
@@ -67,7 +67,8 @@ function tickDecimals(ticks: number[]): number {
 }
 
 // 각 날짜에서 그 시점까지의 마지막 값 (월별 지표는 다음 발표 전까지, 지수는 휴장일에 직전 종가).
-// `${key}@` 에 그 값의 실제 날짜를 함께 둔다 (머리말에 "n월 n일 종가" 로 보이기 위해).
+// `${key}@` 에 그 값의 실제 날짜를 (머리말 "n월 n일 종가" 용),
+// `${key}~` 에 그날 실제로 있는 값만 둔다 (가격 선은 휴장일에 평평한 점을 찍지 않고 이어 그리게).
 function carryForward(rows: Row[], keys: string[]): Row[] {
   const last: Record<string, number | null> = {};
   const lastDate: Record<string, string | null> = {};
@@ -80,6 +81,7 @@ function carryForward(rows: Row[], keys: string[]): Row[] {
       }
       out[k] = last[k] ?? null;
       out[`${k}@`] = lastDate[k] ?? null;
+      out[`${k}~`] = typeof r[k] === "number" ? (r[k] as number) : null;
     }
     return out;
   });
@@ -111,9 +113,11 @@ function Pane({
   decisions,
   showMarks,
   showXAxis,
+  rawLines = false,
   onHover,
   onLeave,
 }: {
+  rawLines?: boolean; // 가격 창: 실제 값이 있는 날만 점을 찍는다 (다른 시장만 열린 날 평평해지지 않게)
   title: string;
   header: ReactNode;
   rows: Row[];
@@ -178,7 +182,7 @@ function Pane({
             {lines.map((s) => (
               <Line
                 key={s.key}
-                dataKey={s.key}
+                dataKey={rawLines ? `${s.key}~` : s.key}
                 name={s.label}
                 type={s.step || s.monthly ? "stepAfter" : "linear"}
                 stroke={COLOR(s.slot)}
@@ -198,8 +202,14 @@ function Pane({
 
 export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
   const { series, rows, decisions, failed } = trend;
-  const macro = series.filter((s) => s.group !== "stocks");
+  const macro = series.filter((s) => s.group === "rates" || s.group === "macro");
   const stocks = series.filter((s) => s.group === "stocks");
+  const oil = series.filter((s) => s.group === "oil");
+  // 맨 위 % 창 아래의 가격 창들: 지수마다 하나, 유가는 WTI·브렌트를 한 창에
+  const pricePanes: { id: string; title: string; lines: TrendSeries[]; money: boolean }[] = [
+    ...stocks.map((s) => ({ id: s.key, title: s.label, lines: [s], money: false })),
+    ...(oil.length > 0 ? [{ id: "oil", title: "유가", lines: oil, money: true }] : []),
+  ];
 
   // 시간축은 거래일만: 기준금리 데이터는 주말에도 날짜가 있어, 그대로 두면 지수가 주말마다 평평하게 이어진다.
   // 직전 값 채우기를 먼저 해서 주말에 발표된 월별 값도 다음 거래일에 반영되게 하고,
@@ -210,7 +220,7 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
       series.map((s) => s.key),
     );
     const decisionDays = new Set(decisions.map((d) => d.date));
-    const marketKeys = ["nasdaq", "sp500", "y2", "y10"].filter((k) => series.some((s) => s.key === k));
+    const marketKeys = ["nasdaq", "sp500", "y2", "y10", "wti", "brent"].filter((k) => series.some((s) => s.key === k));
     if (marketKeys.length === 0) return all;
     return all.filter(
       (r, i) =>
@@ -272,24 +282,50 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
     return <p className="rounded-[28px] bg-surface p-10 text-[17px] text-ink-3">지표 데이터를 불러오지 못했습니다.</p>;
   }
 
-  // 지수 창 머리말: 십자선 날짜 값 + 보이는 기간의 등락률
-  function stockHeader(s: TrendSeries) {
-    const v = at?.[s.key];
-    const closeDate = at?.[`${s.key}@`];
-    const first = view.find((r) => typeof r[s.key] === "number")?.[s.key];
-    const change = typeof v === "number" && typeof first === "number" ? (v / first - 1) * 100 : null;
+  const priceText = (v: number, money: boolean) => (money ? `$${index(v)}` : index(v));
+
+  // 가격 창 머리말: 십자선 날짜 값 + 실제 종가 날짜 + 보이는 기간의 등락률. 선이 여럿이면(유가) 선마다 한 줄.
+  function priceHeader(pane: (typeof pricePanes)[number]) {
+    const multi = pane.lines.length > 1;
+    // 선마다 실제 종가 날짜가 다를 수 있다 (WTI·브렌트는 FRED 에 따로 올라온다).
+    // 모두 같으면 한 번만, 다르면 값마다 날짜를 붙인다.
+    const dates = pane.lines.map((s) => at?.[`${s.key}@`]).filter((d): d is string => typeof d === "string");
+    const sameDate = dates.length > 0 && dates.every((d) => d === dates[0]);
+    const closeDate = sameDate ? dates[0] : null;
     return (
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
-        <h3 className="text-[17px] font-semibold tracking-[-0.02em]">{s.label}</h3>
-        {typeof v === "number" && <span className="text-[17px] font-semibold">{index(v)}</span>}
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 tabular-nums">
+        <h3 className="text-[17px] font-semibold tracking-[-0.02em]">
+          {pane.title}
+          {pane.money && <span className="ml-1.5 text-sm font-normal text-ink-3">달러/배럴</span>}
+        </h3>
+        {pane.lines.map((s) => {
+          const v = at?.[s.key];
+          const first = view.find((r) => typeof r[s.key] === "number")?.[s.key];
+          const change = typeof v === "number" && typeof first === "number" ? (v / first - 1) * 100 : null;
+          return (
+            <span key={s.key} className="flex items-baseline gap-2">
+              {multi && (
+                <span className="flex items-center gap-1.5 text-sm text-ink-2">
+                  <span className="h-[3px] w-4 self-center rounded-full" style={{ background: COLOR(s.slot) }} aria-hidden />
+                  {s.label}
+                </span>
+              )}
+              {typeof v === "number" && <span className="text-[17px] font-semibold">{priceText(v, pane.money)}</span>}
+              {!sameDate && typeof at?.[`${s.key}@`] === "string" && (
+                <span className="text-sm text-ink-3">({fmtDate(String(at[`${s.key}@`]))})</span>
+              )}
+              {change !== null && (
+                <span className={`text-sm font-medium ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-ink-3"}`}>
+                  {change > 0 ? "▲" : change < 0 ? "▼" : "–"} {Math.abs(change).toFixed(2)}%
+                </span>
+              )}
+            </span>
+          );
+        })}
         {/* 금리 결정일처럼 장이 열리지 않은 날은 직전 종가라 실제 종가 날짜를 붙인다 */}
-        {typeof closeDate === "string" && <span className="text-sm text-ink-3">{fmtDate(closeDate)} 종가</span>}
-        {change !== null && (
-          <span className={`text-sm font-medium ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-ink-3"}`}>
-            {change > 0 ? "▲" : change < 0 ? "▼" : "–"} {Math.abs(change).toFixed(2)}%
-            <span className="ml-1 font-normal text-ink-3">기간 {fmtDate(String(view[0].date))}부터</span>
-          </span>
-        )}
+        <span className="text-sm text-ink-3">
+          {typeof closeDate === "string" && `${fmtDate(closeDate)} 종가 · `}기간 {fmtDate(String(view[0].date))}부터
+        </span>
       </div>
     );
   }
@@ -364,28 +400,36 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
         />
       )}
 
-      {stocks.map((s, i) => {
-        const ticks = niceTicks(valuesOf(view, [s.key]), 4);
+      {pricePanes.map((pane, i) => {
+        const ticks = niceTicks(
+          valuesOf(
+            view,
+            pane.lines.map((s) => s.key),
+          ),
+          4,
+        );
+        const decimals = tickDecimals(ticks);
         return (
           <Pane
-            key={s.key}
-            title={s.label}
-            header={stockHeader(s)}
+            key={pane.id}
+            title={pane.title}
+            header={priceHeader(pane)}
             rows={view}
-            lines={[s]}
+            lines={pane.lines}
             height={190}
-            yFormat={(v) => index(v, 0)}
+            yFormat={(v) => (pane.money ? `$${index(v, decimals)}` : index(v, decimals))}
             yTicks={ticks}
             decisions={decisions}
             showMarks={false}
-            showXAxis={i === stocks.length - 1}
+            showXAxis={i === pricePanes.length - 1}
+            rawLines
             onHover={onHover}
             onLeave={onLeave}
           />
         );
       })}
 
-      {/* 구간 선택기: 끌어서 세 창의 기간을 함께 바꾼다 */}
+      {/* 구간 선택기: 끌어서 모든 창의 기간을 함께 바꾼다 */}
       <div className="h-[64px]" aria-label="기간 선택 (양 끝을 끌어 조절)">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={filled} margin={MARGIN}>
@@ -434,15 +478,15 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
 
       <div className="flex flex-col gap-1 text-xs leading-[1.55] text-ink-3">
         <p>
-          세 창은 같은 시간축을 씁니다. 한 창에 마우스를 올리면 모든 창에 같은 날짜가 표시되고, 기간 버튼이나 아래 선택기로 기간을 함께 바꿀 수
+          모든 창은 같은 시간축을 씁니다. 한 창에 마우스를 올리면 모든 창에 같은 날짜가 표시되고, 기간 버튼이나 아래 선택기로 기간을 함께 바꿀 수
           있습니다.
         </p>
         <p>
-          시간축은 거래일만 씁니다. 금리: 그대로 · 물가(CPI)·고용(비농업): 전년 같은 달 대비 · 실업률: 그대로 · 나스닥·S&amp;P 500: 일별 종가. 물가·실업률·고용은
+          시간축은 거래일만 씁니다. 금리: 그대로 · 물가(CPI)·고용(비농업): 전년 같은 달 대비 · 실업률: 그대로 · 나스닥·S&amp;P 500: 일별 종가 · 유가: WTI·브렌트 일별 현물가(달러/배럴). 물가·실업률·고용은
           월별 발표라 다음 발표 전까지 같은 값으로 이어집니다. 2025년 10월 CPI가 발표되지 않아 2026년 10월 물가 상승률은 계산할 수 없어 9월 값이
           이어집니다. FRED 에 아직 반영되지 않은 금리 결정은 연준 발표를 기준으로 넣었습니다.
         </p>
-        <p>출처: FRED (DFEDTARU·DFEDTARL, DGS2, DGS10, CPIAUCSL, UNRATE, PAYEMS, NASDAQCOM, SP500)</p>
+        <p>출처: FRED (DFEDTARU·DFEDTARL, DGS2, DGS10, CPIAUCSL, UNRATE, PAYEMS, NASDAQCOM, SP500, DCOILWTICO, DCOILBRENTEU)</p>
         {failed.length > 0 && <p className="text-up">불러오지 못한 지표: {failed.join(", ")}</p>}
       </div>
 
@@ -472,6 +516,8 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
                           ? "–"
                           : s.group === "stocks"
                             ? index(r[s.key] as number)
+                            : s.group === "oil"
+                              ? `$${index(r[s.key] as number)}`
                             : pct(r[s.key] as number, isSigned(s))}
                       </td>
                     ))}
