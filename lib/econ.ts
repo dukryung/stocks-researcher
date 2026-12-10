@@ -1,6 +1,6 @@
 // "올해의 흐름" 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
-// 화면은 시간축을 공유하는 창 3개: ① 금리·물가·고용(모두 %) ② 나스닥 ③ S&P 500(지수 그대로).
-//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수 → 종가 그대로.
+// 화면은 시간축을 공유하는 창 4개: ① 금리·물가·고용(모두 %) ② 나스닥 ③ S&P 500(지수 그대로) ④ 유가(WTI·브렌트).
+//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수·유가 → 종가 그대로.
 // FRED 는 하루 한두 번 갱신되므로 계열별로 6시간 메모리에 캐시한다.
 
 export const TREND_START = "2026-01-01";
@@ -65,7 +65,8 @@ function withDecisions(series: Obs[], bound: "lower" | "upper"): Obs[] {
   return [...series, ...extra];
 }
 
-export type TrendGroup = "rates" | "macro" | "stocks";
+// rates·macro: 맨 위 % 창 / stocks: 지수마다 창 하나 / oil: 유가 창 하나(WTI·브렌트, 달러/배럴)
+export type TrendGroup = "rates" | "macro" | "stocks" | "oil";
 
 export interface TrendSeries {
   key: string;
@@ -149,6 +150,16 @@ const SERIES: (TrendSeries & { load: () => Promise<Obs[]> })[] = [
     slot: 1,
     basis: "일별 종가",
     load: () => fetchFred("SP500", TREND_START),
+  },
+  // 유가: 달러/배럴, 한 창에 두 선
+  { key: "wti", label: "WTI", group: "oil", slot: 1, basis: "일별 현물가 (달러/배럴)", load: () => fetchFred("DCOILWTICO", TREND_START) },
+  {
+    key: "brent",
+    label: "브렌트유",
+    group: "oil",
+    slot: 2,
+    basis: "일별 현물가 (달러/배럴)",
+    load: () => fetchFred("DCOILBRENTEU", TREND_START),
   },
 ];
 
