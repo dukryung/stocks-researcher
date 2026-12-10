@@ -66,14 +66,20 @@ function tickDecimals(ticks: number[]): number {
   return 4;
 }
 
-// 각 날짜에서 그 시점까지의 마지막 값 (월별 지표는 다음 발표 전까지, 지수는 휴장일에 직전 종가)
+// 각 날짜에서 그 시점까지의 마지막 값 (월별 지표는 다음 발표 전까지, 지수는 휴장일에 직전 종가).
+// `${key}@` 에 그 값의 실제 날짜를 함께 둔다 (머리말에 "n월 n일 종가" 로 보이기 위해).
 function carryForward(rows: Row[], keys: string[]): Row[] {
   const last: Record<string, number | null> = {};
+  const lastDate: Record<string, string | null> = {};
   return rows.map((r) => {
     const out: Row = { date: r.date };
     for (const k of keys) {
-      if (typeof r[k] === "number") last[k] = r[k] as number;
+      if (typeof r[k] === "number") {
+        last[k] = r[k] as number;
+        lastDate[k] = String(r.date);
+      }
       out[k] = last[k] ?? null;
+      out[`${k}@`] = lastDate[k] ?? null;
     }
     return out;
   });
@@ -269,12 +275,15 @@ export default function TrendPanels({ trend }: { trend: CombinedTrend }) {
   // 지수 창 머리말: 십자선 날짜 값 + 보이는 기간의 등락률
   function stockHeader(s: TrendSeries) {
     const v = at?.[s.key];
+    const closeDate = at?.[`${s.key}@`];
     const first = view.find((r) => typeof r[s.key] === "number")?.[s.key];
     const change = typeof v === "number" && typeof first === "number" ? (v / first - 1) * 100 : null;
     return (
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
         <h3 className="text-[17px] font-semibold tracking-[-0.02em]">{s.label}</h3>
         {typeof v === "number" && <span className="text-[17px] font-semibold">{index(v)}</span>}
+        {/* 금리 결정일처럼 장이 열리지 않은 날은 직전 종가라 실제 종가 날짜를 붙인다 */}
+        {typeof closeDate === "string" && <span className="text-sm text-ink-3">{fmtDate(closeDate)} 종가</span>}
         {change !== null && (
           <span className={`text-sm font-medium ${change > 0 ? "text-up" : change < 0 ? "text-down" : "text-ink-3"}`}>
             {change > 0 ? "▲" : change < 0 ? "▼" : "–"} {Math.abs(change).toFixed(2)}%
