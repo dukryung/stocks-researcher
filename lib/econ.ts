@@ -1,6 +1,6 @@
-// "올해의 흐름" 통합 그래프 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
-// 단위가 다른 지표를 한 축에 그리기 위해 모든 계열을 % 로 맞춘다 (이중 축 없음):
-//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수 → 1월 첫 거래일 대비 등락률(%).
+// "올해의 흐름" 데이터. 모두 FRED(세인트루이스 연은) 공개 CSV 에서 받는다 (키 불필요).
+// 화면은 시간축을 공유하는 창 3개: ① 금리·물가·고용(모두 %) ② 나스닥 ③ S&P 500(지수 그대로).
+//   금리 → 그대로(%), 물가·고용 → 전년 대비 %, 실업률 → 그대로(%), 주가 지수 → 종가 그대로.
 // FRED 는 하루 한두 번 갱신되므로 계열별로 6시간 메모리에 캐시한다.
 
 export const TREND_START = "2026-01-01";
@@ -54,12 +54,6 @@ function yoy(series: Obs[]): Obs[] {
     const prev = byMonth.get(`${y - 1}${o.date.slice(4, 7)}`);
     return prev ? [{ date: o.date, value: (o.value / prev - 1) * 100 }] : [];
   });
-}
-
-// 첫 관측값 대비 등락률(%). 주가 지수용.
-function changeFromFirst(series: Obs[]): Obs[] {
-  const first = series[0]?.value;
-  return first ? series.map((o) => ({ date: o.date, value: (o.value / first - 1) * 100 })) : [];
 }
 
 const since = (series: Obs[]) => series.filter((o) => o.date >= TREND_START);
@@ -139,21 +133,22 @@ const SERIES: (TrendSeries & { load: () => Promise<Obs[]> })[] = [
     monthly: true,
     load: async () => since(yoy(await fetchFred("PAYEMS", "2025-01-01"))),
   },
+  // 주가 지수는 % 가 아니라 종가 그대로, 각자 아래 창에 그린다.
   {
     key: "nasdaq",
-    label: "나스닥",
+    label: "나스닥 종합",
     group: "stocks",
-    slot: 7,
-    basis: "1월 첫 거래일 대비 등락률",
-    load: async () => changeFromFirst(await fetchFred("NASDAQCOM", TREND_START)),
+    slot: 1,
+    basis: "일별 종가",
+    load: () => fetchFred("NASDAQCOM", TREND_START),
   },
   {
     key: "sp500",
     label: "S&P 500",
     group: "stocks",
-    slot: 8,
-    basis: "1월 첫 거래일 대비 등락률",
-    load: async () => changeFromFirst(await fetchFred("SP500", TREND_START)),
+    slot: 1,
+    basis: "일별 종가",
+    load: () => fetchFred("SP500", TREND_START),
   },
 ];
 
