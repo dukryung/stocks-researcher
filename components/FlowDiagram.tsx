@@ -31,7 +31,9 @@ function layers(nodes: FlowNode[], edges: { from: string; to: string }[]): FlowN
   return out.filter(Boolean);
 }
 
-export default function FlowDiagram({ nodes, edges }: { nodes: FlowNode[]; edges: { from: string; to: string }[] }) {
+export default function FlowDiagram({ nodes: raw, edges }: { nodes: FlowNode[]; edges: { from: string; to: string }[] }) {
+  // AI 가 같은 id 를 두 번 주면 처음 것만 쓴다
+  const nodes = raw.filter((n, i) => raw.findIndex((m) => m.id === n.id) === i);
   if (nodes.length === 0) return <p className="text-sm text-ink-3">정리할 생각의 흐름이 없습니다.</p>;
   const label = new Map(nodes.map((n) => [n.id, n.label]));
   const incoming = (id: string) => edges.filter((e) => e.to === id && label.has(e.from)).map((e) => label.get(e.from)!);

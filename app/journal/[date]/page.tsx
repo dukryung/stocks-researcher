@@ -23,6 +23,7 @@ export default async function JournalDayPage({ params }: PageProps<"/journal/[da
         <h1 className="text-[clamp(36px,4.8vw,56px)] leading-[1.07] font-bold tracking-[-0.03em]">{formatLongDate(date)}.</h1>
       </div>
       <JournalEditor
+        key={date}
         date={date}
         dateLabel={formatLongDate(date)}
         initialBody={entry?.body ?? ""}

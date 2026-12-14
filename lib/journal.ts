@@ -31,7 +31,8 @@ export interface JournalAnalysis {
   stance_reason: string;
   flow: { nodes: FlowNode[]; edges: { from: string; to: string }[] };
   claims: Claim[];
-  principles: { principle: number; aligned: boolean; note: string }[];
+  // title: 정리할 때의 원칙 제목. 원칙 순서를 나중에 바꿔도 지난 일기가 다른 원칙을 가리키지 않게 함께 저장한다.
+  principles: { principle: number; title?: string; aligned: boolean; note: string }[];
   checkpoints: string[];
   companies: string[];
   context_date: string | null; // 비교에 쓴 브리핑 날짜
@@ -55,6 +56,18 @@ export interface AnalysisRow {
 
 export const hashBody = (body: string) => createHash("sha1").update(body.trim()).digest("hex");
 
+// 정리는 보통 1분 안에 끝난다. 정리 도중 웹서버가 재시작되면(배포·재부팅) 'pending' 이 영구히 남으므로,
+// 이보다 오래된 pending 은 시간 초과 오류로 보고 다시 정리할 수 있게 한다 (markPending 의 중복 방지 기준과 같다).
+const PENDING_TIMEOUT_MS = 10 * 60_000;
+const TIMEOUT_MESSAGE = "정리가 시간 안에 끝나지 않았습니다";
+
+function expirePending<T extends { status: AnalysisRow["status"] | null; requested_at: Date | null; error?: string | null }>(row: T): T {
+  if (row.status === "pending" && row.requested_at && Date.now() - row.requested_at.getTime() > PENDING_TIMEOUT_MS) {
+    return { ...row, status: "error", error: TIMEOUT_MESSAGE };
+  }
+  return row;
+}
+
 export const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(new Date(`${d}T00:00:00Z`).getTime());
 
 // 조회 ---------------------------------------------------------------------------
@@ -68,7 +81,7 @@ export async function getEntry(date: string): Promise<{ entry: JournalEntry | nu
       [date],
     ),
   ]);
-  return { entry: e.rows[0] ?? null, analysis: a.rows[0] ?? null };
+  return { entry: e.rows[0] ?? null, analysis: a.rows[0] ? expirePending(a.rows[0]) : null };
 }
 
 export interface EntrySummary {
@@ -86,17 +99,18 @@ export async function listEntries(limit = 120): Promise<EntrySummary[]> {
     date: string;
     body: string;
     status: AnalysisRow["status"] | null;
+    requested_at: Date | null;
     body_hash: string | null;
     result: JournalAnalysis | null;
     mood: MacroMood | null;
   }>(
-    `SELECT e.date, e.body, a.status, a.body_hash, a.result,
+    `SELECT e.date, e.body, a.status, a.requested_at, a.body_hash, a.result,
             (SELECT b.macro->>'mood' FROM briefings b WHERE b.date <= e.date AND b.macro IS NOT NULL ORDER BY b.date DESC LIMIT 1) AS mood
      FROM journal_entries e LEFT JOIN journal_analyses a ON a.date = e.date
      ORDER BY e.date DESC LIMIT $1`,
     [limit],
   );
-  return rows.map((r) => ({
+  return rows.map(expirePending).map((r) => ({
     date: r.date,
     body: r.body,
     status: r.status,
@@ -258,11 +272,14 @@ ${principles.map((p, i) => `${i + 1}. ${p.title}${p.body ? ` — ${p.body.replac
 }
 
 // "정리하기": pending 으로 기록된 뒤 백그라운드(after)에서 실행된다.
-export async function runAnalysis(date: string) {
+// hash = 정리를 요청한 본문. 그 사이 일기가 바뀌었으면 정리하지 않고, 결과도 그 hash 의 요청에만 저장한다
+// (두 탭에서 요청해 앞선 실행 결과가 뒤 요청의 최신 정리처럼 저장되지 않게).
+export async function runAnalysis(date: string, hash: string) {
   const pool = getPool();
   try {
     const { entry } = await getEntry(date);
     if (!entry) throw new Error("일기가 없습니다");
+    if (hashBody(entry.body) !== hash) throw new Error("정리를 요청한 뒤 일기가 바뀌었습니다. 다시 정리하기를 눌러 주세요");
     const [principles, ctx] = await Promise.all([
       pool.query<{ title: string; body: string }>("SELECT title, body FROM principles ORDER BY position, id"),
       marketContext(date),
@@ -275,18 +292,22 @@ export async function runAnalysis(date: string) {
     const result: JournalAnalysis = {
       ...out,
       companies: out.companies.filter((id) => known.has(id)),
+      // 번호에 맞는 원칙 제목을 함께 저장하고, 범위 밖 번호는 버린다
+      principles: out.principles.flatMap((p) => {
+        const title = principles.rows[p.principle - 1]?.title;
+        return title ? [{ ...p, title }] : [];
+      }),
       context_date: ctx?.date ?? null,
     };
-    // 그 사이 일기를 고쳤으면 정리 결과는 저장하되 화면에서 '다시 정리하기' 가 뜬다 (body_hash 는 요청 시점 값)
     await pool.query(
-      "UPDATE journal_analyses SET status = 'done', result = $2, error = NULL, finished_at = now() WHERE date = $1",
-      [date, result],
+      "UPDATE journal_analyses SET status = 'done', result = $3, error = NULL, finished_at = now() WHERE date = $1 AND body_hash = $2",
+      [date, hash, result],
     );
   } catch (e) {
     console.error(`[journal] ${date} 정리 실패:`, e);
     await pool.query(
-      "UPDATE journal_analyses SET status = 'error', error = $2, finished_at = now() WHERE date = $1",
-      [date, e instanceof Error ? e.message.slice(0, 300) : String(e)],
+      "UPDATE journal_analyses SET status = 'error', error = $3, finished_at = now() WHERE date = $1 AND body_hash = $2",
+      [date, hash, e instanceof Error ? e.message.slice(0, 300) : String(e)],
     );
   }
 }
@@ -330,7 +351,7 @@ export function compareClaims(
       if (!ind || !v) return { claim: c.text, data: "비교할 지표 데이터 없음", verdict: "none" };
       return {
         claim: c.text,
-        data: `${ind.name} ${formatMacroValue(ind, v)} ${formatMacroChange(ind, v)} (그날)`,
+        data: `${ind.name} ${formatMacroValue(ind, v)} ${formatMacroChange(ind, v)} (브리핑 기준)`,
         verdict: verdictOf(want, Math.sign(v.change)),
       };
     }

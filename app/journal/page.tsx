@@ -31,7 +31,9 @@ export default async function JournalPage({ searchParams }: PageProps<"/journal"
           title="투자 일기."
           description="오늘의 생각을 자유롭게 적고, 원할 때 '정리하기'를 누르면 AI가 생각의 흐름을 그림으로 정리하고 그날 시황과 비교해 드립니다."
         />
+        {/* key: 페이지를 연 채 자정을 넘기면 입력창을 새로 그려, 어제 본문이 오늘 날짜로 저장되지 않게 한다 */}
         <JournalEditor
+          key={today}
           date={today}
           dateLabel="오늘"
           initialBody={entry?.body ?? ""}

@@ -5,7 +5,7 @@
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { todayKst } from "@/lib/format";
-import { getEntry, isDate as isDateFormat, markPending, runAnalysis, saveEntry } from "@/lib/journal";
+import { getEntry, hashBody, isDate as isDateFormat, markPending, runAnalysis, saveEntry } from "@/lib/journal";
 
 const MAX_LENGTH = 20000;
 
@@ -34,7 +34,10 @@ export async function requestAnalysis(date: string): Promise<{ ok: true } | { ok
   const { entry } = await getEntry(date);
   if (!entry) return { ok: false, error: "먼저 일기를 저장해 주세요." };
   const started = await markPending(date, entry.body);
-  if (started) after(() => runAnalysis(date));
+  if (started) {
+    const hash = hashBody(entry.body);
+    after(() => runAnalysis(date, hash));
+  }
   refresh(date);
   return { ok: true };
 }

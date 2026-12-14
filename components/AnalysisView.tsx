@@ -171,7 +171,8 @@ export default async function AnalysisView({
   }
 
   const r = analysis.result;
-  const ctx = await marketContext(date);
+  // 비교 기준은 Claude 가 정리할 때 본 브리핑에 고정한다 (나중에 그날 브리핑이 생겨도 바뀌지 않게)
+  const ctx = await marketContext(r.context_date ?? date);
   const macro = ctx?.macro ?? null;
   const stanceVerdict = compareStance(r.stance, macro?.mood);
   const stale = analysis.body_hash !== hashBody(entry.body);
@@ -234,9 +235,12 @@ export default async function AnalysisView({
                     p.aligned ? "bg-mood-on-soft text-mood-on" : "bg-mood-off-soft text-mood-off"
                   }`}
                 >
-                  원칙 {p.principle} · {p.aligned ? "맞음" : "다름"}
+                  {p.aligned ? "맞음" : "다름"}
                 </span>
-                <span className="text-ink-2">{p.note}</span>
+                <span className="text-ink-2">
+                  {/* 정리할 때의 원칙 제목 (예전 정리는 번호만 있다) */}
+                  <span className="font-semibold text-ink">{p.title ?? `원칙 ${p.principle}`}</span> — {p.note}
+                </span>
               </li>
             ))}
           </ul>
