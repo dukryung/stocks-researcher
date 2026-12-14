@@ -25,7 +25,8 @@ export const MACRO_GROUPS = ["미국 증시", "한국 증시", "금리 · 환율
 
 export const MACRO_INDICATORS: MacroIndicator[] = [
   { id: "sp500", name: "S&P 500", group: "미국 증시", kind: "world_index", code: ".INX", format: "index" },
-  { id: "nasdaq", name: "나스닥", group: "미국 증시", kind: "world_index", code: ".IXIC", format: "index" },
+  // 나스닥은 종합(.IXIC)이 아니라 나스닥 100. 예전 브리핑의 "nasdaq"(종합) 값과 섞이지 않게 id 를 따로 둔다.
+  { id: "ndx", name: "나스닥 100", group: "미국 증시", kind: "world_index", code: ".NDX", format: "index" },
   { id: "dow", name: "다우", group: "미국 증시", kind: "world_index", code: ".DJI", format: "index" },
   { id: "sox", name: "반도체(SOX)", group: "미국 증시", kind: "world_index", code: ".SOX", format: "index" },
   { id: "kospi", name: "코스피", group: "한국 증시", kind: "kr_index", code: "KOSPI", format: "index" },

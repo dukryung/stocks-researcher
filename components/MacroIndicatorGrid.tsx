@@ -9,7 +9,14 @@ import {
 
 const changeClass = (v: MacroValue) => (v.change > 0 ? "text-up" : v.change < 0 ? "text-down" : "text-ink-3");
 
-export default function MacroIndicatorGrid({ values }: { values: Record<string, MacroValue | null> }) {
+// missingLabel: 실시간 조회는 '조회 실패', 지난 브리핑은 그때 없던 지표라 '기록 없음'.
+export default function MacroIndicatorGrid({
+  values,
+  missingLabel = "조회 실패",
+}: {
+  values: Record<string, MacroValue | null>;
+  missingLabel?: string;
+}) {
   return (
     <div className="flex flex-wrap gap-4">
       {MACRO_GROUPS.map((group) => (
@@ -30,7 +37,7 @@ export default function MacroIndicatorGrid({ values }: { values: Record<string, 
                       <span className={`text-[13px] font-medium ${changeClass(v)}`}>{formatMacroChange(ind, v)}</span>
                     </dd>
                   ) : (
-                    <dd className="text-xs text-ink-3">조회 실패</dd>
+                    <dd className="text-xs text-ink-3">{missingLabel}</dd>
                   )}
                 </div>
               );

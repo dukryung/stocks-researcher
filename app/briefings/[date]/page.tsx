@@ -35,7 +35,7 @@ export default async function BriefingPage({ params }: PageProps<"/briefings/[da
             articles={macroArticles}
             generatedAt={briefing.created_at}
             indicatorsNote="브리핑을 만든 시점의 지표"
-            indicators={<MacroIndicatorGrid values={briefing.macro.indicators} />}
+            indicators={<MacroIndicatorGrid values={briefing.macro.indicators} missingLabel="기록 없음" />}
           />
         </Section>
       )}
