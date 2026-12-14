@@ -44,3 +44,23 @@ CREATE TABLE IF NOT EXISTS briefings (
 -- 오늘의 매크로 시황 { mood, mood_reason, bullets[], watch[], indicators{} } (lib/macro.ts MacroSummary)
 -- 매크로 기사는 articles 에 company_id = 'macro' 로 저장한다.
 ALTER TABLE briefings ADD COLUMN IF NOT EXISTS macro JSONB;
+
+-- Daily 투자 일기: 하루 한 편, 자유 서술. 사용자가 직접 쓴 데이터다.
+CREATE TABLE IF NOT EXISTS journal_entries (
+  date       DATE PRIMARY KEY,
+  body       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- "정리하기" 를 눌렀을 때만 만들어지는 AI 정리. body_hash 로 어떤 본문을 정리했는지 기억해,
+-- 그 뒤 일기를 고치면 '다시 정리하기' 를 띄운다.
+CREATE TABLE IF NOT EXISTS journal_analyses (
+  date         DATE PRIMARY KEY REFERENCES journal_entries(date) ON DELETE CASCADE,
+  status       TEXT NOT NULL,          -- pending | done | error
+  body_hash    TEXT NOT NULL,
+  result       JSONB,                  -- lib/journal.ts JournalAnalysis
+  error        TEXT,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at  TIMESTAMPTZ
+);

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import BriefingView from "@/components/BriefingView";
+import JournalCard from "@/components/JournalCard";
 import MacroIndicatorGrid, { MacroIndicatorSkeleton } from "@/components/MacroIndicatorGrid";
 import MacroSection from "@/components/MacroSection";
 import PriceGrid, { PriceGridSkeleton } from "@/components/PriceGrid";
@@ -89,6 +90,10 @@ export default async function Home() {
             <BriefingView briefing={briefing} articles={articles} title={isToday ? "오늘의 핵심." : "최근 핵심."} />
           </>
         )}
+      </Section>
+
+      <Section id="journal">
+        <JournalCard />
       </Section>
     </>
   );
