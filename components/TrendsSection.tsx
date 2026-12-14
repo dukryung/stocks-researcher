@@ -12,7 +12,7 @@ export function TrendsHeader() {
     <SectionHeader
       eyebrow="2026년 1월부터 지금까지"
       title="올해의 흐름."
-      description="금리·물가·고용, 실업수당 청구, 나스닥·S&P 500, 유가를 같은 시간축 위에서. 한 창을 움직이면 모든 창이 함께 움직입니다."
+      description="금리·물가·고용, 실업수당 청구, 나스닥 100·S&P 500, 유가를 같은 시간축 위에서. 한 창을 움직이면 모든 창이 함께 움직입니다."
     />
   );
 }
