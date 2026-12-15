@@ -141,7 +141,8 @@ export default function TradingChart({
   const [show, setShow] = useState({ ma5: true, ma10: true, ma20: true, bb: true, ipo: true, levels: true, marks: true });
   const [bbPeriod, setBbPeriod] = useState(() => defaultBbPeriod(initialCandles.length));
   const [drag, setDrag] = useState<{ id: number; handle: Handle; data: DrawingData; moved: boolean } | null>(null);
-  const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("all");
+  // 봉이 많으면(1년치 등) 처음엔 최근 3개월만 보여 캔들이 너무 가늘지 않게
+  const [range, setRange] = useState<(typeof RANGES)[number]["id"]>(() => (initialCandles.length > 64 ? "3m" : "all"));
   const [legendIdx, setLegendIdx] = useState<number | null>(null);
   const [liveAt, setLiveAt] = useState<string | null>(null);
   // 그림 레이어 좌표식: x = a·봉번호 + b, y 는 위(pTop)~아래(pBot) 가격을 h 픽셀에 1차로
@@ -306,7 +307,9 @@ export default function TradingChart({
     s.bbLower.setData(bbPoints.map((b) => ({ time: b.time, value: b.lower })));
     if (firstData.current) {
       firstData.current = false;
-      chartRef.current?.timeScale().fitContent();
+      const ts = chartRef.current?.timeScale();
+      if (candles.length > 64) ts?.setVisibleLogicalRange({ from: candles.length - 64, to: candles.length + 5 });
+      else ts?.fitContent();
     }
   }, [candles, bb, show]);
 
@@ -698,6 +701,7 @@ export default function TradingChart({
         <CommandPanel
           companyId={companyId}
           bbPeriod={bbPeriod}
+          hasIpo={!!ipoPrice}
           onDone={(d, s) => {
             setDrawings(d);
             setSettings(s);

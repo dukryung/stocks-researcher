@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import TradingChart from "@/components/chart/TradingChart";
 import { Section } from "@/components/ui";
 import { chartCompany, getSettings, journalMarks, listDrawings } from "@/lib/chart";
-import { CHART_CONFIG } from "@/lib/chart-shared";
+import { CHART_CONFIG, CHART_IDS } from "@/lib/chart-shared";
+import { COMPANY_BY_ID } from "@/lib/companies";
 import { changeClass, formatAsOf, formatPct, formatPrice } from "@/lib/format";
 import { fetchCandles, fetchQuote, type Candle } from "@/lib/quotes";
 
@@ -30,6 +31,23 @@ export default async function ChartPage({ params }: PageProps<"/chart/[id]">) {
   return (
     <Section>
       <div className="flex flex-col gap-3">
+        <nav className="flex flex-wrap gap-2" aria-label="차트 종목">
+          {CHART_IDS.map((cid) => {
+            const c = COMPANY_BY_ID.get(cid);
+            if (!c) return null;
+            const active = cid === company.id;
+            return (
+              <Link
+                key={cid}
+                href={`/chart/${cid}`}
+                aria-current={active ? "page" : undefined}
+                className={`min-h-9 rounded-full px-4 py-1.5 text-[15px] ${active ? "bg-ink font-semibold text-bg" : "bg-alt text-ink-2 hover:bg-line"}`}
+              >
+                {c.nameKo} <span className={active ? "opacity-70" : "text-ink-3"}>{c.ticker}</span>
+              </Link>
+            );
+          })}
+        </nav>
         <Link href={`/company/${company.id}`} className="text-[15px] text-accent hover:underline">
           ‹ {company.nameKo} 소식
         </Link>
@@ -56,6 +74,7 @@ export default async function ChartPage({ params }: PageProps<"/chart/[id]">) {
         <p className="rounded-[28px] bg-surface p-8 text-ink-2">일봉을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>
       ) : (
         <TradingChart
+          key={company.id}
           companyId={company.id}
           currency={currency}
           initialCandles={candles}

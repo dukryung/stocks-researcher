@@ -1,9 +1,13 @@
 // 차트 화면과 서버가 같이 쓰는 타입·계산 (서버 전용 모듈을 import 하지 않는다).
 
-// 트레이딩뷰식 차트를 켠 종목. ipo: 공모가·상장일 (공모가 기준선, AI 작도의 'ipo' 기준).
+// 트레이딩뷰식 차트를 켠 종목 (이 순서로 탭이 나온다). ipo: 공모가·상장일 (공모가 기준선, AI 작도의 'ipo' 기준).
 export const CHART_CONFIG: Record<string, { ipoPrice?: number; ipoDate?: string }> = {
   anthropic: { ipoPrice: 83, ipoDate: "2026-11-19" },
+  nvidia: {},
+  micron: {},
+  spacex: { ipoPrice: 135, ipoDate: "2026-06-12" },
 };
+export const CHART_IDS = Object.keys(CHART_CONFIG);
 
 export type DrawingKind = "hline" | "trend" | "zone" | "text";
 export type DrawingColor = "accent" | "up" | "down" | "warn";
