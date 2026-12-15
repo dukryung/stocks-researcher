@@ -94,7 +94,7 @@ export function CommandPanel({ companyId, onDone }: { companyId: string; onDone:
             <p className="text-ink">{reply.text}</p>
             {reply.added > 0 && (
               <p className="text-xs text-ink-3">
-                그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가 ± %)으로 프로그램이 계산했습니다.
+                그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가·볼린저 밴드 ± %)으로 프로그램이 계산했습니다.
               </p>
             )}
             {reply.changes.length > 0 && <p className="text-xs font-semibold text-eyebrow">바뀐 것: {reply.changes.join(" / ")}</p>}
