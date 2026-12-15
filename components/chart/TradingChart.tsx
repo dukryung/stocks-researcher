@@ -25,6 +25,9 @@ import {
   COLOR_VAR,
   DRAWING_COLORS,
   KIND_LABEL,
+  BB_K,
+  BB_PERIOD,
+  bollinger,
   dateToIndex,
   indexToDate,
   peakLevels,
@@ -109,7 +112,7 @@ export default function TradingChart({
   const [draft, setDraft] = useState<ChartPoint[]>([]);
   const [hover, setHover] = useState<ChartPoint | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [show, setShow] = useState({ ma5: true, ma20: true, ipo: true, levels: true, marks: true });
+  const [show, setShow] = useState({ ma5: true, ma20: true, bb: true, ipo: true, levels: true, marks: true });
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("all");
   const [legendIdx, setLegendIdx] = useState<number | null>(null);
   const [liveAt, setLiveAt] = useState<string | null>(null);
@@ -124,12 +127,16 @@ export default function TradingChart({
     volume: ISeriesApi<"Histogram">;
     ma5: ISeriesApi<"Line">;
     ma20: ISeriesApi<"Line">;
+    bbUpper: ISeriesApi<"Line">;
+    bbMiddle: ISeriesApi<"Line">;
+    bbLower: ISeriesApi<"Line">;
     markers: ISeriesMarkersPluginApi<Time>;
   } | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
 
   const dates = useMemo(() => candles.map((c) => c.date), [candles]);
   const byDate = useMemo(() => new Map(candles.map((c, i) => [c.date, i])), [candles]);
+  const bb = useMemo(() => bollinger(candles.map((c) => c.close)), [candles]);
   const markByDate = useMemo(() => {
     const m = new Map<string, JournalMark>();
     for (const j of marks) {
@@ -184,9 +191,14 @@ export default function TradingChart({
     const line = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
     const ma5 = chart.addSeries(LineSeries, { ...line, color: cssVar("--series-4") });
     const ma20 = chart.addSeries(LineSeries, { ...line, color: cssVar("--series-7") });
+    // 볼린저 밴드: 상·하단 가는 실선, 중심 점선 (밴드 사이 채움은 그림 레이어 SVG 에서)
+    const band = { ...line, lineWidth: 1 as const, color: cssVar("--series-1") };
+    const bbUpper = chart.addSeries(LineSeries, band);
+    const bbMiddle = chart.addSeries(LineSeries, { ...band, lineStyle: LineStyle.Dashed });
+    const bbLower = chart.addSeries(LineSeries, band);
     const markers = createSeriesMarkers(candle, []);
     chartRef.current = chart;
-    seriesRef.current = { candle, volume, ma5, ma20, markers };
+    seriesRef.current = { candle, volume, ma5, ma20, bbUpper, bbMiddle, bbLower, markers };
 
     // 다크 모드 전환 시 색 다시 읽기
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -202,6 +214,7 @@ export default function TradingChart({
       candle.applyOptions({ upColor: u, downColor: d, wickUpColor: u, wickDownColor: d });
       ma5.applyOptions({ color: cssVar("--series-4") });
       ma20.applyOptions({ color: cssVar("--series-7") });
+      for (const b of [bbUpper, bbMiddle, bbLower]) b.applyOptions({ color: cssVar("--series-1") });
     };
     mq.addEventListener("change", onTheme);
 
@@ -256,11 +269,15 @@ export default function TradingChart({
     s.volume.setData(candles.map((c) => ({ time: c.date, value: c.volume, color: c.close >= c.open ? up : down })));
     s.ma5.setData(show.ma5 ? movingAverage(candles, 5) : []);
     s.ma20.setData(show.ma20 ? movingAverage(candles, 20) : []);
+    const bbPoints = show.bb ? bb.flatMap((b, i) => (b ? [{ time: candles[i].date as Time, ...b }] : [])) : [];
+    s.bbUpper.setData(bbPoints.map((b) => ({ time: b.time, value: b.upper })));
+    s.bbMiddle.setData(bbPoints.map((b) => ({ time: b.time, value: b.middle })));
+    s.bbLower.setData(bbPoints.map((b) => ({ time: b.time, value: b.lower })));
     if (firstData.current) {
       firstData.current = false;
       chartRef.current?.timeScale().fitContent();
     }
-  }, [candles, show.ma5, show.ma20]);
+  }, [candles, bb, show.ma5, show.ma20, show.bb]);
 
   // 공모가선 · 분할매수선 (차트의 가격선)
   useEffect(() => {
@@ -564,6 +581,17 @@ export default function TradingChart({
   const prevClose = candles[li - 1]?.close;
   const ma = (n: number) => (li >= n - 1 ? candles.slice(li - n + 1, li + 1).reduce((s, c) => s + c.close, 0) / n : null);
   const lMark = lc ? markByDate.get(lc.date) : undefined;
+  const lBb = bb[li] ?? null;
+
+  // 볼린저 밴드 사이 옅은 채움: 상단을 왼→오, 하단을 오→왼으로 이은 다각형
+  const bandPath = (() => {
+    if (!show.bb || !view) return null;
+    const pts = bb.flatMap((b, i) => (b ? [{ i, b }] : []));
+    if (pts.length < 2) return null;
+    const up = pts.map(({ i, b }) => `${xOfIndex(i)},${yOf(b.upper)}`);
+    const low = [...pts].reverse().map(({ i, b }) => `${xOfIndex(i)},${yOf(b.lower)}`);
+    return `M${up.join("L")}L${low.join("L")}Z`;
+  })();
   const toolHint = TOOLS.find((t) => t.id === tool)!.hint;
 
   const toggle = (k: keyof typeof show, text: string, swatch?: string) => (
@@ -654,6 +682,7 @@ export default function TradingChart({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {toggle("ma5", "5일선", "var(--series-4)")}
           {toggle("ma20", "20일선", "var(--series-7)")}
+          {toggle("bb", `볼린저 밴드 (${BB_PERIOD}, ${BB_K})`, "var(--series-1)")}
           {ipoPrice && toggle("ipo", `공모가 ${fmt(ipoPrice, currency)}`)}
           {toggle("levels", "고점·분할매수선")}
           {toggle("marks", `일기 표시 (${markByDate.size})`, "var(--series-3)")}
@@ -684,6 +713,15 @@ export default function TradingChart({
               <span className="text-ink-3">거래량 {fmtVol(lc.volume)}</span>
               {show.ma5 && ma(5) !== null && <span style={{ color: "var(--series-4)" }}>MA5 {fmt(ma(5)!, currency)}</span>}
               {show.ma20 && ma(20) !== null && <span style={{ color: "var(--series-7)" }}>MA20 {fmt(ma(20)!, currency)}</span>}
+              {show.bb && lBb && (
+                <span style={{ color: "var(--series-1)" }}>
+                  BB 상 {fmt(lBb.upper, currency)} · 중 {fmt(lBb.middle, currency)} · 하 {fmt(lBb.lower, currency)}
+                  {lBb.upper > lBb.lower && ` · %B ${(((lc.close - lBb.lower) / (lBb.upper - lBb.lower)) * 100).toFixed(0)}`}
+                </span>
+              )}
+              {show.bb && !lBb && candles.length < BB_PERIOD && (
+                <span className="text-ink-3">볼린저 밴드는 봉 {BB_PERIOD}개부터 ({candles.length}/{BB_PERIOD})</span>
+              )}
               {show.marks && lMark && (
                 <span className="w-full truncate" style={{ color: "var(--series-3)" }}>
                   일기: {lMark.summary ?? "정리 전"}
@@ -704,6 +742,7 @@ export default function TradingChart({
                 </clipPath>
               </defs>
               <g clipPath="url(#pane-clip)">
+                {bandPath && <path d={bandPath} fill="var(--series-1)" fillOpacity={0.07} aria-hidden />}
                 {drawings.map((d) => renderShape(d))}
                 {previewShape && renderShape(previewShape, true)}
                 {draft[0] && (() => {

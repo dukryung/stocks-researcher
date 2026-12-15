@@ -4,8 +4,10 @@
 import { askClaude } from "./claude";
 import { COMPANY_BY_ID, type Company } from "./companies";
 import {
+  BB_PERIOD,
   CHART_CONFIG,
   DEFAULT_STEPS,
+  bollinger,
   DRAWING_COLORS,
   KIND_LABEL,
   type ChartPoint,
@@ -137,7 +139,7 @@ export function validDrawing(d: unknown): DrawingData | null {
 
 // 가격 기준. value 는 사용자가 명령에 숫자를 직접 말했을 때만 쓴다.
 interface PriceRef {
-  base: "value" | "open" | "high" | "low" | "close" | "max_high" | "min_low" | "peak" | "ipo" | "last";
+  base: "value" | "open" | "high" | "low" | "close" | "max_high" | "min_low" | "peak" | "ipo" | "last" | "bb_upper" | "bb_middle" | "bb_lower";
   value?: number;
   date?: string;
   from?: string;
@@ -173,7 +175,10 @@ interface AiAction {
 const PRICE_REF_SCHEMA = {
   type: "object",
   properties: {
-    base: { type: "string", enum: ["value", "open", "high", "low", "close", "max_high", "min_low", "peak", "ipo", "last"] },
+    base: {
+      type: "string",
+      enum: ["value", "open", "high", "low", "close", "max_high", "min_low", "peak", "ipo", "last", "bb_upper", "bb_middle", "bb_lower"],
+    },
     value: { type: "number" },
     date: { type: "string" },
     from: { type: "string" },
@@ -273,6 +278,16 @@ function resolvePrice(ref: PriceRef | undefined, ctx: Ctx, pointDate?: string): 
     case "last":
       p = ctx.candles.at(-1)?.close;
       break;
+    case "bb_upper":
+    case "bb_middle":
+    case "bb_lower": {
+      // 그 날(없으면 마지막 봉)의 볼린저 밴드 값
+      const c = candleOn(ctx.candles, ref.date ?? pointDate ?? ctx.candles.at(-1)?.date);
+      const b = c ? bollinger(ctx.candles.map((x) => x.close))[ctx.candles.indexOf(c)] : null;
+      if (!b) throw new Error(`볼린저 밴드는 봉 ${BB_PERIOD}개부터 계산됩니다 (지금 ${ctx.candles.length}개)`);
+      p = b[ref.base.slice(3) as "upper" | "middle" | "lower"];
+      break;
+    }
   }
   if (p === undefined || !Number.isFinite(p)) throw new Error(`가격을 정할 수 없습니다 (${ref.base})`);
   const out = p * (1 + (ref.pct ?? 0) / 100);
@@ -360,6 +375,7 @@ ${command}
 - 가격은 숫자를 직접 쓰지 말고 기준으로 지정한다. 실제 숫자는 프로그램이 계산한다.
   base: open|high|low|close(+date: 그 날 봉) · max_high|min_low(+from/to: 기간 최고가·최저가, 생략하면 전체)
         · peak(사용자 고점) · ipo(공모가) · last(마지막 종가) · value(+value: 사용자가 명령에 숫자를 직접 말했을 때만)
+        · bb_upper|bb_middle|bb_lower(+date, 생략하면 마지막 봉: 볼린저 밴드 ${BB_PERIOD}일·2σ 상단·중심·하단. 봉 ${BB_PERIOD}개부터)
   pct: 기준 대비 퍼센트 (예: 고점 -10% → base peak, pct -10)
 - op=add 의 kind
   - hline: price
