@@ -42,9 +42,9 @@ export async function listDrawings(companyId: string): Promise<Drawing[]> {
   return rows.map((r) => ({ id: Number(r.id), data: r.data, label: r.label, color: r.color, source: r.source, prompt: r.prompt }));
 }
 
-// 직접 끌어서 고친 그림 저장 (종류는 그대로)
+// 직접 끌어서 고친 그림 저장 (종류는 그대로). 사용자가 손본 그림은 사용자 그림이 되어, AI 의 'AI 그림 지우기' 대상에서 빠진다.
 export async function updateDrawingData(companyId: string, id: number, data: DrawingData): Promise<boolean> {
-  const r = await getPool().query("UPDATE chart_drawings SET data = $3 WHERE company_id = $1 AND id = $2 AND kind = $4", [
+  const r = await getPool().query("UPDATE chart_drawings SET data = $3, source = 'user' WHERE company_id = $1 AND id = $2 AND kind = $4", [
     companyId,
     id,
     data,

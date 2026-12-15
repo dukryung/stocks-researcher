@@ -572,7 +572,8 @@ export default function TradingChart({
         );
       }
       case "trend": {
-        const { a, b } = d.data;
+        // 끄는 도중 두 점 순서가 바뀌어도 연장은 늘 오른쪽(나중 날짜) 방향으로
+        const [a, b] = d.data.a.date <= d.data.b.date ? [d.data.a, d.data.b] : [d.data.b, d.data.a];
         const xa = xOf(a.date);
         const xb = xOf(b.date);
         const ya = yOf(a.price);
