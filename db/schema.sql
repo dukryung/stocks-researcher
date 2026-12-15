@@ -64,3 +64,26 @@ CREATE TABLE IF NOT EXISTS journal_analyses (
   requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   finished_at  TIMESTAMPTZ
 );
+
+-- 차트 위 그림 (직접 그렸거나 AI 명령으로 그린 것). data 에는 코드가 확정한 좌표(날짜·가격)만 담는다.
+--   hline {price} · trend {a:{date,price}, b:{date,price}, extend} · zone {top,bottom,from,to} · text {date,price,text}
+CREATE TABLE IF NOT EXISTS chart_drawings (
+  id         BIGSERIAL PRIMARY KEY,
+  company_id TEXT NOT NULL,
+  kind       TEXT NOT NULL,                -- hline | trend | zone | text
+  data       JSONB NOT NULL,
+  label      TEXT,
+  color      TEXT NOT NULL DEFAULT 'accent', -- accent | up | down | warn
+  source     TEXT NOT NULL DEFAULT 'user',   -- user | ai
+  prompt     TEXT,                         -- AI 가 그린 경우 그때의 명령
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chart_drawings_company ON chart_drawings (company_id, id);
+
+-- 종목별 차트 설정: 사용자가 입력한 고점과 분할매수 단계(고점 대비 하락 %, 예: [10, 20, 30]).
+CREATE TABLE IF NOT EXISTS chart_settings (
+  company_id TEXT PRIMARY KEY,
+  peak       DOUBLE PRECISION,
+  steps      JSONB NOT NULL DEFAULT '[10, 20, 30]',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

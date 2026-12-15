@@ -6,6 +6,7 @@ import CategoryTabs from "@/components/CategoryTabs";
 import PriceChart from "@/components/PriceChart";
 import { Section, SectionHeader } from "@/components/ui";
 import { CATEGORY_LABEL, VISIBLE_CATEGORIES } from "@/lib/categories";
+import { CHART_CONFIG } from "@/lib/chart-shared";
 import { COMPANY_BY_ID, type Company } from "@/lib/companies";
 import { changeClass, formatAsOf, formatPct, formatPrice } from "@/lib/format";
 import { getCompanyArticles } from "@/lib/queries";
@@ -69,6 +70,11 @@ export default async function CompanyPage({ params }: PageProps<"/company/[id]">
             {company.executives.length > 0 && ` · ${company.executives.map((e) => e.ko).join(", ")}`}
           </p>
           <h1 className="text-[clamp(40px,5.6vw,72px)] leading-[1.05] font-bold tracking-[-0.03em]">{company.nameKo}.</h1>
+          {company.id in CHART_CONFIG && (
+            <Link href={`/chart/${company.id}`} className="self-start text-[17px] text-accent hover:underline">
+              캔들 차트 열기 — 직접 그리기 · AI 작도 ›
+            </Link>
+          )}
         </div>
         <Suspense
           fallback={<div className="min-h-[380px] rounded-[28px] bg-alt p-8 text-sm text-ink-3">시세와 차트를 불러오는 중…</div>}

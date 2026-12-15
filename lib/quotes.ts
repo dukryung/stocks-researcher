@@ -65,6 +65,61 @@ export const fetchAllQuotes = createLiveFetcher("quotes", COMPANIES, fetchQuote)
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
+// 캔들 차트용 일봉 (시가·고가·저가·종가·거래량). 네이버 종목만.
+export interface Candle {
+  date: string; // YYYY-MM-DD (현지 거래일)
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export async function fetchCandles(company: Company, days = 400): Promise<Candle[]> {
+  const { source, code } = company.quote;
+  if (source === "sina") throw new Error("캔들은 네이버 종목만 지원합니다");
+  const end = new Date();
+  const start = new Date(end.getTime() - days * 86_400_000);
+  const stamp = (d: Date) => ymd(d).replaceAll("-", "");
+  const kind = source === "naver_kr" ? "domestic" : "foreign";
+  const rows: {
+    localDate: string;
+    openPrice: number;
+    highPrice: number;
+    lowPrice: number;
+    closePrice: number;
+    accumulatedTradingVolume: number;
+  }[] = await withRetry(() =>
+    getJson(
+      `https://api.stock.naver.com/chart/${kind}/item/${code}/day?startDateTime=${stamp(start)}0000&endDateTime=${stamp(end)}2359`,
+    ),
+  );
+  return rows.map((r) => ({
+    date: `${r.localDate.slice(0, 4)}-${r.localDate.slice(4, 6)}-${r.localDate.slice(6, 8)}`,
+    open: r.openPrice,
+    high: r.highPrice,
+    low: r.lowPrice,
+    close: r.closePrice,
+    volume: r.accumulatedTradingVolume,
+  }));
+}
+
+// 오늘(진행 중인) 봉: 현재가 조회 응답의 시가·고가·저가·거래량으로 만든다. 해외 종목만.
+export async function fetchLiveCandle(company: Company): Promise<Candle | null> {
+  if (company.quote.source !== "naver_world") return null;
+  const d = await getJson(`https://api.stock.naver.com/stock/${company.quote.code}/basic`);
+  const date = String(d.localTradedAt ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d.openPriceRaw) return null;
+  return {
+    date,
+    open: num(d.openPriceRaw),
+    high: num(d.highPriceRaw),
+    low: num(d.lowPriceRaw),
+    close: num(d.closePriceRaw ?? d.closePrice),
+    volume: num(d.accumulatedTradingVolumeRaw ?? 0),
+  };
+}
+
 export async function fetchHistory(company: Company, days = 180): Promise<PricePoint[]> {
   const { source, code } = company.quote;
   if (source === "sina") {
