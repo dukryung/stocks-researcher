@@ -80,11 +80,12 @@ export async function saveSettings(companyId: string, s: ChartSettings) {
 }
 
 // 투자 일기에서 이 종목을 다룬 날: AI 정리가 언급 종목으로 뽑았거나 본문에 이름이 나온 날.
-// 이름은 대소문자 무시, 티커는 대문자 한 단어로만 (ANT 가 Palantir·important 에 걸리지 않게).
+// 이름은 대소문자 무시, 티커는 대문자 그대로 앞뒤가 영문·숫자가 아닐 때만 (ANT 가 Palantir·important 에 걸리지 않고,
+// "ANT는" 처럼 조사가 붙어도 찾게. \m \M 은 로캘에 따라 한글을 단어 문자로 봐서 쓰지 않는다).
 export async function journalMarks(company: Company): Promise<{ date: string; summary: string | null }[]> {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const names = [company.nameKo, company.newsEn.replace(/[()"]/g, "")].filter(Boolean).map(esc).join("|");
-  const ticker = `\\m${esc(company.ticker)}\\M`;
+  const ticker = `(^|[^A-Za-z0-9])${esc(company.ticker)}($|[^A-Za-z0-9])`;
   const { rows } = await getPool().query<{ date: string; summary: string | null }>(
     `SELECT e.date, CASE WHEN a.status = 'done' THEN a.result->>'summary' END AS summary
      FROM journal_entries e LEFT JOIN journal_analyses a ON a.date = e.date
