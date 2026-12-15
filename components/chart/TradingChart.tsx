@@ -19,15 +19,16 @@ import {
   type MouseEventParams,
   type Time,
 } from "lightweight-charts";
-import { addDrawing, liveCandle, removeDrawings } from "@/app/chart/actions";
+import { addDrawing, liveCandle, moveDrawing, removeDrawings } from "@/app/chart/actions";
 import {
   COLOR_LABEL,
   COLOR_VAR,
   DRAWING_COLORS,
   KIND_LABEL,
   BB_K,
-  BB_PERIOD,
+  BB_PERIODS,
   bollinger,
+  defaultBbPeriod,
   dateToIndex,
   indexToDate,
   peakLevels,
@@ -46,17 +47,42 @@ import { CommandPanel, DrawingList, PeakPanel } from "./ChartPanels";
 
 type Tool = "select" | DrawingKind;
 const TOOLS: { id: Tool; label: string; hint: string }[] = [
-  { id: "select", label: "선택", hint: "그림을 눌러 선택 · 차트 드래그로 이동" },
+  { id: "select", label: "선택", hint: "그림을 눌러 선택 → 동그란 손잡이를 끌어 고치기 · 차트 드래그로 이동" },
   { id: "hline", label: "수평선", hint: "가격을 한 번 누르세요" },
   { id: "trend", label: "추세선", hint: "시작점과 끝점을 차례로 누르세요" },
   { id: "zone", label: "구간", hint: "상자의 두 모서리를 차례로 누르세요" },
   { id: "text", label: "텍스트", hint: "이름 칸에 글을 적고 놓을 곳을 누르세요" },
 ];
+// 봉 수보다 짧은 기간만 버튼으로 보인다 (상장 직후엔 1주·2주·전체)
 const RANGES = [
+  { id: "1w", label: "1주", bars: 5 },
+  { id: "2w", label: "2주", bars: 10 },
   { id: "1m", label: "1개월", bars: 22 },
   { id: "3m", label: "3개월", bars: 64 },
+  { id: "6m", label: "6개월", bars: 128 },
+  { id: "1y", label: "1년", bars: 250 },
   { id: "all", label: "전체", bars: 0 },
 ] as const;
+const MAS = [
+  { key: "ma5", n: 5, color: "var(--series-4)", token: "--series-4" },
+  { key: "ma10", n: 10, color: "var(--series-5)", token: "--series-5" },
+  { key: "ma20", n: 20, color: "var(--series-7)", token: "--series-7" },
+] as const;
+
+// 선택한 그림의 손잡이: 수평선·텍스트는 p, 추세선은 a·b, 구간은 왼쪽 위(tl)·오른쪽 아래(br)
+type Handle = "p" | "a" | "b" | "tl" | "br";
+function applyHandle(d: DrawingData, h: Handle, pt: ChartPoint): DrawingData {
+  switch (d.kind) {
+    case "hline":
+      return { ...d, price: pt.price };
+    case "text":
+      return { ...d, date: pt.date, price: pt.price };
+    case "trend":
+      return h === "a" ? { ...d, a: pt } : { ...d, b: pt };
+    case "zone":
+      return h === "tl" ? { ...d, from: pt.date, top: pt.price } : { ...d, to: pt.date, bottom: pt.price };
+  }
+}
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -112,7 +138,9 @@ export default function TradingChart({
   const [draft, setDraft] = useState<ChartPoint[]>([]);
   const [hover, setHover] = useState<ChartPoint | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [show, setShow] = useState({ ma5: true, ma20: true, bb: true, ipo: true, levels: true, marks: true });
+  const [show, setShow] = useState({ ma5: true, ma10: true, ma20: true, bb: true, ipo: true, levels: true, marks: true });
+  const [bbPeriod, setBbPeriod] = useState(() => defaultBbPeriod(initialCandles.length));
+  const [drag, setDrag] = useState<{ id: number; handle: Handle; data: DrawingData; moved: boolean } | null>(null);
   const [range, setRange] = useState<(typeof RANGES)[number]["id"]>("all");
   const [legendIdx, setLegendIdx] = useState<number | null>(null);
   const [liveAt, setLiveAt] = useState<string | null>(null);
@@ -125,8 +153,7 @@ export default function TradingChart({
   const seriesRef = useRef<{
     candle: ISeriesApi<"Candlestick">;
     volume: ISeriesApi<"Histogram">;
-    ma5: ISeriesApi<"Line">;
-    ma20: ISeriesApi<"Line">;
+    ma: Record<(typeof MAS)[number]["key"], ISeriesApi<"Line">>;
     bbUpper: ISeriesApi<"Line">;
     bbMiddle: ISeriesApi<"Line">;
     bbLower: ISeriesApi<"Line">;
@@ -136,7 +163,7 @@ export default function TradingChart({
 
   const dates = useMemo(() => candles.map((c) => c.date), [candles]);
   const byDate = useMemo(() => new Map(candles.map((c, i) => [c.date, i])), [candles]);
-  const bb = useMemo(() => bollinger(candles.map((c) => c.close)), [candles]);
+  const bb = useMemo(() => bollinger(candles.map((c) => c.close), bbPeriod), [candles, bbPeriod]);
   const markByDate = useMemo(() => {
     const m = new Map<string, JournalMark>();
     for (const j of marks) {
@@ -189,8 +216,10 @@ export default function TradingChart({
     });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     const line = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-    const ma5 = chart.addSeries(LineSeries, { ...line, color: cssVar("--series-4") });
-    const ma20 = chart.addSeries(LineSeries, { ...line, color: cssVar("--series-7") });
+    const ma = Object.fromEntries(MAS.map((m) => [m.key, chart.addSeries(LineSeries, { ...line, color: cssVar(m.token) })])) as Record<
+      (typeof MAS)[number]["key"],
+      ISeriesApi<"Line">
+    >;
     // 볼린저 밴드: 상·하단 가는 실선, 중심 점선 (밴드 사이 채움은 그림 레이어 SVG 에서)
     const band = { ...line, lineWidth: 1 as const, color: cssVar("--series-1") };
     const bbUpper = chart.addSeries(LineSeries, band);
@@ -198,7 +227,7 @@ export default function TradingChart({
     const bbLower = chart.addSeries(LineSeries, band);
     const markers = createSeriesMarkers(candle, []);
     chartRef.current = chart;
-    seriesRef.current = { candle, volume, ma5, ma20, bbUpper, bbMiddle, bbLower, markers };
+    seriesRef.current = { candle, volume, ma, bbUpper, bbMiddle, bbLower, markers };
 
     // 다크 모드 전환 시 색 다시 읽기
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -212,8 +241,7 @@ export default function TradingChart({
       const u = cssVar("--up");
       const d = cssVar("--down");
       candle.applyOptions({ upColor: u, downColor: d, wickUpColor: u, wickDownColor: d });
-      ma5.applyOptions({ color: cssVar("--series-4") });
-      ma20.applyOptions({ color: cssVar("--series-7") });
+      for (const m of MAS) ma[m.key].applyOptions({ color: cssVar(m.token) });
       for (const b of [bbUpper, bbMiddle, bbLower]) b.applyOptions({ color: cssVar("--series-1") });
     };
     mq.addEventListener("change", onTheme);
@@ -222,6 +250,9 @@ export default function TradingChart({
       setLegendIdx(typeof p.time === "string" ? (byDateRef.current.get(p.time) ?? null) : null);
     };
     chart.subscribeCrosshairMove(onMove);
+    // 차트의 빈 곳을 누르면 선택 해제 (그림은 SVG 가 먼저 받는다)
+    const onChartClick = () => setSelected(null);
+    chart.subscribeClick(onChartClick);
 
     // 확대·이동·가격축 변화를 매 프레임 확인해, 바뀌면 좌표 변환식(view)을 새로 담는다.
     // 시간축은 봉 번호에, 가격축은 가격에 1차식이라 두 점으로 정해진다.
@@ -250,6 +281,7 @@ export default function TradingChart({
       cancelAnimationFrame(raf);
       mq.removeEventListener("change", onTheme);
       chart.unsubscribeCrosshairMove(onMove);
+      chart.unsubscribeClick(onChartClick);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -267,8 +299,7 @@ export default function TradingChart({
     const down = alpha(cssVar("--down"), "66");
     s.candle.setData(candles.map((c) => ({ time: c.date, open: c.open, high: c.high, low: c.low, close: c.close })));
     s.volume.setData(candles.map((c) => ({ time: c.date, value: c.volume, color: c.close >= c.open ? up : down })));
-    s.ma5.setData(show.ma5 ? movingAverage(candles, 5) : []);
-    s.ma20.setData(show.ma20 ? movingAverage(candles, 20) : []);
+    for (const m of MAS) s.ma[m.key].setData(show[m.key] ? movingAverage(candles, m.n) : []);
     const bbPoints = show.bb ? bb.flatMap((b, i) => (b ? [{ time: candles[i].date as Time, ...b }] : [])) : [];
     s.bbUpper.setData(bbPoints.map((b) => ({ time: b.time, value: b.upper })));
     s.bbMiddle.setData(bbPoints.map((b) => ({ time: b.time, value: b.middle })));
@@ -277,7 +308,7 @@ export default function TradingChart({
       firstData.current = false;
       chartRef.current?.timeScale().fitContent();
     }
-  }, [candles, bb, show.ma5, show.ma20, show.bb]);
+  }, [candles, bb, show]);
 
   // 공모가선 · 분할매수선 (차트의 가격선)
   useEffect(() => {
@@ -452,6 +483,60 @@ export default function TradingChart({
     return () => window.removeEventListener("keydown", onKey);
   }, [deleteSelected]);
 
+  // 손잡이 끌기: 끄는 동안은 화면에서만 바꾸고, 놓으면 저장한다
+  const startDrag = (e: React.PointerEvent<SVGElement>, d: Drawing, handle: Handle) => {
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ id: d.id, handle, data: d.data, moved: false });
+  };
+  const moveDrag = (e: React.PointerEvent<SVGElement>) => {
+    if (!drag) return;
+    const svg = e.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const p = pointAt(e.clientX - rect.left, e.clientY - rect.top);
+    if (p) setDrag({ ...drag, data: applyHandle(drag.data, drag.handle, p), moved: true });
+  };
+  const endDrag = () => {
+    const dr = drag;
+    setDrag(null);
+    if (!dr?.moved) return;
+    setDrawings((ds) => ds.map((x) => (x.id === dr.id ? { ...x, data: dr.data } : x)));
+    startTransition(async () => {
+      const r = await moveDrawing(companyId, dr.id, dr.data);
+      if (r.ok) {
+        setDrawings(r.value);
+        setMessage(null);
+      } else setMessage(r.error);
+    });
+  };
+
+  const handlesFor = (d: Drawing) => {
+    const pts: { h: Handle; x: number | null; y: number | null }[] = [];
+    const g = d.data;
+    if (g.kind === "hline") pts.push({ h: "p", x: paneW / 2, y: yOf(g.price) });
+    if (g.kind === "text") pts.push({ h: "p", x: xOf(g.date), y: yOf(g.price) });
+    if (g.kind === "trend") pts.push({ h: "a", x: xOf(g.a.date), y: yOf(g.a.price) }, { h: "b", x: xOf(g.b.date), y: yOf(g.b.price) });
+    if (g.kind === "zone") pts.push({ h: "tl", x: xOf(g.from), y: yOf(g.top) }, { h: "br", x: xOf(g.to), y: yOf(g.bottom) });
+    return pts.map((p) =>
+      p.x === null || p.y === null ? null : (
+        <g
+          key={`${d.id}-${p.h}`}
+          style={{ pointerEvents: "auto", touchAction: "none" }}
+          className={drag ? "cursor-grabbing" : "cursor-grab"}
+          onPointerDown={(e) => startDrag(e, d, p.h)}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={() => setDrag(null)}
+        >
+          <circle cx={p.x} cy={p.y} r={14} fill="transparent" />
+          <circle cx={p.x} cy={p.y} r={6} fill="var(--surface)" stroke={COLOR_VAR[d.color]} strokeWidth={2} />
+        </g>
+      ),
+    );
+  };
+
   // 그림 한 개 → SVG
   const renderShape = (d: { data: DrawingData; color: DrawingColor; label: string | null; id?: number }, preview = false) => {
     const stroke = COLOR_VAR[d.color];
@@ -487,7 +572,8 @@ export default function TradingChart({
         );
       }
       case "trend": {
-        const { a, b } = d.data;
+        // 끄는 도중 두 점 순서가 바뀌어도 연장은 늘 오른쪽(나중 날짜) 방향으로
+        const [a, b] = d.data.a.date <= d.data.b.date ? [d.data.a, d.data.b] : [d.data.b, d.data.a];
         const xa = xOf(a.date);
         const xb = xOf(b.date);
         const ya = yOf(a.price);
@@ -593,6 +679,10 @@ export default function TradingChart({
     return `M${up.join("L")}L${low.join("L")}Z`;
   })();
   const toolHint = TOOLS.find((t) => t.id === tool)!.hint;
+  const ranges = RANGES.filter((r) => r.bars === 0 || r.bars < candles.length);
+  // 끄는 중인 그림은 끄는 값으로 보여 준다
+  const shown = drawings.map((d) => (drag && d.id === drag.id ? { ...d, data: drag.data } : d));
+  const selectedDrawing = tool === "select" ? shown.find((d) => d.id === selected) : undefined;
 
   const toggle = (k: keyof typeof show, text: string, swatch?: string) => (
     <label className="flex cursor-pointer items-center gap-1.5 text-sm text-ink-2">
@@ -604,20 +694,20 @@ export default function TradingChart({
 
   return (
     <div className="flex flex-col gap-4">
-      <CommandPanel
-        companyId={companyId}
-        onDone={(d, s) => {
-          setDrawings(d);
-          setSettings(s);
-          setShow((x) => ({ ...x, levels: true }));
-        }}
-      />
-
       <div className="flex flex-col gap-3 rounded-[28px] bg-surface p-4 sm:p-6">
+        <CommandPanel
+          companyId={companyId}
+          bbPeriod={bbPeriod}
+          onDone={(d, s) => {
+            setDrawings(d);
+            setSettings(s);
+            setShow((x) => ({ ...x, levels: true }));
+          }}
+        />
         {/* 도구 줄 */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-full bg-alt p-1" role="group" aria-label="기간">
-            {RANGES.map((r) => (
+            {ranges.map((r) => (
               <button
                 key={r.id}
                 type="button"
@@ -680,12 +770,27 @@ export default function TradingChart({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {toggle("ma5", "5일선", "var(--series-4)")}
-          {toggle("ma20", "20일선", "var(--series-7)")}
-          {toggle("bb", `볼린저 밴드 (${BB_PERIOD}, ${BB_K})`, "var(--series-1)")}
+          {MAS.map((m) => (
+            <span key={m.key}>{toggle(m.key, `${m.n}일선`, m.color)}</span>
+          ))}
+          <span className="flex items-center gap-1">
+            {toggle("bb", "볼린저 밴드", "var(--series-1)")}
+            <select
+              value={bbPeriod}
+              onChange={(e) => setBbPeriod(Number(e.target.value))}
+              aria-label="볼린저 밴드 기간"
+              className="rounded-full bg-alt px-2 py-0.5 text-sm text-ink-2 focus:outline-none focus:ring-2 focus:ring-accent-fill"
+            >
+              {BB_PERIODS.map((n) => (
+                <option key={n} value={n}>
+                  {n}일·{BB_K}σ
+                </option>
+              ))}
+            </select>
+          </span>
           {ipoPrice && toggle("ipo", `공모가 ${fmt(ipoPrice, currency)}`)}
           {toggle("levels", "고점·분할매수선")}
-          {toggle("marks", `일기 표시 (${markByDate.size})`, "var(--series-3)")}
+          {markByDate.size > 0 && toggle("marks", `일기 표시 (${markByDate.size})`, "var(--series-3)")}
           <span className="ml-auto text-xs text-ink-3">
             {pending ? "저장 중…" : toolHint}
             {liveAt && ` · 실시간 ${liveAt}`}
@@ -697,11 +802,13 @@ export default function TradingChart({
           </p>
         )}
 
-        {/* 차트 + 그림 레이어 */}
-        <div className="relative h-[420px] sm:h-[540px]">
-          <div ref={boxRef} className="absolute inset-0" />
+        {/* 범례: 휴대폰은 차트 위 한 블록, 넓은 화면은 차트 왼쪽 위에 겹쳐서 */}
+        <div className="relative">
           {lc && (
-            <div className="pointer-events-none absolute top-1 left-2 z-10 flex flex-wrap gap-x-3 text-xs tabular-nums sm:text-[13px]">
+            <div
+              data-legend
+              className="mb-2 flex flex-wrap gap-x-3 text-xs tabular-nums sm:pointer-events-none sm:absolute sm:top-1 sm:left-2 sm:z-10 sm:mb-0 sm:text-[13px]"
+            >
               <span className="font-semibold">{lc.date}</span>
               <span>시 {fmt(lc.open, currency)}</span>
               <span>고 {fmt(lc.high, currency)}</span>
@@ -711,16 +818,23 @@ export default function TradingChart({
                 {prevClose && ` (${(((lc.close - prevClose) / prevClose) * 100).toFixed(2)}%)`}
               </span>
               <span className="text-ink-3">거래량 {fmtVol(lc.volume)}</span>
-              {show.ma5 && ma(5) !== null && <span style={{ color: "var(--series-4)" }}>MA5 {fmt(ma(5)!, currency)}</span>}
-              {show.ma20 && ma(20) !== null && <span style={{ color: "var(--series-7)" }}>MA20 {fmt(ma(20)!, currency)}</span>}
+              {MAS.map((m) =>
+                show[m.key] && ma(m.n) !== null ? (
+                  <span key={m.key} style={{ color: m.color }}>
+                    MA{m.n} {fmt(ma(m.n)!, currency)}
+                  </span>
+                ) : null,
+              )}
               {show.bb && lBb && (
                 <span style={{ color: "var(--series-1)" }}>
                   BB 상 {fmt(lBb.upper, currency)} · 중 {fmt(lBb.middle, currency)} · 하 {fmt(lBb.lower, currency)}
                   {lBb.upper > lBb.lower && ` · %B ${(((lc.close - lBb.lower) / (lBb.upper - lBb.lower)) * 100).toFixed(0)}`}
                 </span>
               )}
-              {show.bb && !lBb && candles.length < BB_PERIOD && (
-                <span className="text-ink-3">볼린저 밴드는 봉 {BB_PERIOD}개부터 ({candles.length}/{BB_PERIOD})</span>
+              {show.bb && !lBb && candles.length < bbPeriod && (
+                <span className="text-ink-3">
+                  {bbPeriod}일 볼린저 밴드는 봉 {bbPeriod}개부터 ({candles.length}/{bbPeriod})
+                </span>
               )}
               {show.marks && lMark && (
                 <span className="w-full truncate" style={{ color: "var(--series-3)" }}>
@@ -729,44 +843,70 @@ export default function TradingChart({
               )}
             </div>
           )}
-          {paneW > 0 && (
-            <svg
-              className="pointer-events-none absolute top-0 left-0 z-[5]"
-              width={paneW}
-              height={paneH}
-              aria-label="차트 위 그림"
-            >
-              <defs>
-                <clipPath id="pane-clip">
-                  <rect width={paneW} height={paneH} />
-                </clipPath>
-              </defs>
-              <g clipPath="url(#pane-clip)">
-                {bandPath && <path d={bandPath} fill="var(--series-1)" fillOpacity={0.07} aria-hidden />}
-                {drawings.map((d) => renderShape(d))}
-                {previewShape && renderShape(previewShape, true)}
-                {draft[0] && (() => {
-                  const x = xOf(draft[0].date);
-                  const y = yOf(draft[0].price);
-                  return x !== null && y !== null ? <circle cx={x} cy={y} r={4} fill={COLOR_VAR[color]} /> : null;
-                })()}
-              </g>
-            </svg>
-          )}
-          {tool !== "select" && paneW > 0 && (
-            <div
-              className="absolute top-0 left-0 z-[6] cursor-crosshair"
-              style={{ width: paneW, height: paneH }}
-              onClick={onLayerClick}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                setHover(pointAt(e.clientX - rect.left, e.clientY - rect.top));
-              }}
-              onMouseLeave={() => setHover(null)}
-              role="application"
-              aria-label={`${KIND_LABEL[tool]} 그리기: ${toolHint}`}
-            />
-          )}
+          {/* 차트 + 그림 레이어 */}
+          <div className="relative h-[420px] sm:h-[540px]">
+            <div ref={boxRef} className="absolute inset-0" />
+            {paneW > 0 && (
+              <svg
+                className="pointer-events-none absolute top-0 left-0 z-[5]"
+                width={paneW}
+                height={paneH}
+                aria-label="차트 위 그림"
+              >
+                <defs>
+                  <clipPath id="pane-clip">
+                    <rect width={paneW} height={paneH} />
+                  </clipPath>
+                </defs>
+                <g clipPath="url(#pane-clip)">
+                  {bandPath && <path d={bandPath} fill="var(--series-1)" fillOpacity={0.07} aria-hidden />}
+                  {shown.map((d) => renderShape(d))}
+                  {previewShape && renderShape(previewShape, true)}
+                  {selectedDrawing && handlesFor(selectedDrawing)}
+                  {tool !== "select" && hover && (() => {
+                    // 그리는 중 십자선과 날짜·가격 표시
+                    const x = xOf(hover.date);
+                    const y = yOf(hover.price);
+                    if (x === null || y === null) return null;
+                    const text = `${hover.date.slice(5).replace("-", "/")} · ${fmt(hover.price, currency)}`;
+                    const w = text.length * 7 + 14;
+                    const tx = x + 12 + w > paneW ? x - 12 - w : x + 12;
+                    return (
+                      <g aria-hidden>
+                        <line x1={x} x2={x} y1={0} y2={paneH} stroke="var(--text-3)" strokeDasharray="4 4" strokeWidth={1} />
+                        <line x1={0} x2={paneW} y1={y} y2={y} stroke="var(--text-3)" strokeDasharray="4 4" strokeWidth={1} />
+                        <rect x={tx} y={y - 26} width={w} height={20} rx={6} fill="var(--text)" />
+                        <text x={tx + 7} y={y - 12} fill="var(--bg)" fontSize={12} fontWeight={600}>
+                          {text}
+                        </text>
+                      </g>
+                    );
+                  })()}
+                  {draft[0] && (() => {
+                    const x = xOf(draft[0].date);
+                    const y = yOf(draft[0].price);
+                    return x !== null && y !== null ? <circle cx={x} cy={y} r={4} fill={COLOR_VAR[color]} /> : null;
+                  })()}
+                </g>
+              </svg>
+            )}
+            {tool !== "select" && paneW > 0 && (
+              <div
+                className="absolute top-0 left-0 z-[6] cursor-crosshair"
+                style={{ width: paneW, height: paneH, touchAction: "none" }}
+                onClick={onLayerClick}
+                onPointerMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const p = pointAt(e.clientX - rect.left, e.clientY - rect.top);
+                  setHover(p);
+                  setLegendIdx(p ? (byDate.get(p.date) ?? null) : null);
+                }}
+                onPointerLeave={() => setHover(null)}
+                role="application"
+                aria-label={`${KIND_LABEL[tool]} 그리기: ${toolHint}`}
+              />
+            )}
+          </div>
         </div>
 
         {markByDate.size > 0 && show.marks && (

@@ -1,6 +1,6 @@
 "use server";
 
-import { DRAWING_COLORS, type ChartSettings, type Drawing, type DrawingColor } from "@/lib/chart-shared";
+import { BB_PERIODS, DRAWING_COLORS, type ChartSettings, type Drawing, type DrawingColor } from "@/lib/chart-shared";
 import {
   chartCompany,
   deleteDrawings,
@@ -9,6 +9,7 @@ import {
   listDrawings,
   runChartCommand,
   saveSettings,
+  updateDrawingData,
   validDrawing,
   type CommandResult,
 } from "@/lib/chart";
@@ -46,6 +47,16 @@ export async function addDrawing(companyId: string, data: unknown, color: string
   });
 }
 
+export async function moveDrawing(companyId: string, id: number, data: unknown): Promise<Result<Drawing[]>> {
+  return guard(async () => {
+    const c = company(companyId);
+    const d = validDrawing(data);
+    if (!Number.isInteger(id) || !d) throw new Error("그림 형식이 올바르지 않습니다");
+    if (!(await updateDrawingData(c.id, id, d))) throw new Error("그림을 찾지 못했습니다 (다른 곳에서 지웠을 수 있습니다)");
+    return listDrawings(c.id);
+  });
+}
+
 export async function removeDrawings(companyId: string, target: { id: number } | { scope: "ai" | "all" }): Promise<Result<Drawing[]>> {
   return guard(async () => {
     const c = company(companyId);
@@ -72,13 +83,15 @@ export async function saveChartSettings(companyId: string, peak: number | null, 
 export async function runCommand(
   companyId: string,
   command: string,
+  bbPeriod: number,
 ): Promise<Result<{ result: CommandResult; drawings: Drawing[]; settings: ChartSettings }>> {
   return guard(async () => {
     const c = company(companyId);
     const text = command.trim();
     if (!text) throw new Error("명령을 입력해 주세요");
     if (text.length > 500) throw new Error("명령은 500자까지입니다");
-    const result = await runChartCommand(c, text);
+    const period = (BB_PERIODS as readonly number[]).includes(bbPeriod) ? bbPeriod : BB_PERIODS[1];
+    const result = await runChartCommand(c, text, { bbPeriod: period });
     const [drawings, settings] = await Promise.all([listDrawings(c.id), getSettings(c.id)]);
     return { result, drawings, settings };
   });
