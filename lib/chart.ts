@@ -4,7 +4,6 @@
 import { askClaude } from "./claude";
 import { COMPANY_BY_ID, type Company } from "./companies";
 import {
-  BB_PERIOD,
   CHART_CONFIG,
   DEFAULT_STEPS,
   bollinger,
@@ -41,6 +40,17 @@ export async function listDrawings(companyId: string): Promise<Drawing[]> {
     [companyId],
   );
   return rows.map((r) => ({ id: Number(r.id), data: r.data, label: r.label, color: r.color, source: r.source, prompt: r.prompt }));
+}
+
+// 직접 끌어서 고친 그림 저장 (종류는 그대로)
+export async function updateDrawingData(companyId: string, id: number, data: DrawingData): Promise<boolean> {
+  const r = await getPool().query("UPDATE chart_drawings SET data = $3 WHERE company_id = $1 AND id = $2 AND kind = $4", [
+    companyId,
+    id,
+    data,
+    data.kind,
+  ]);
+  return (r.rowCount ?? 0) > 0;
 }
 
 export async function insertDrawing(
@@ -229,6 +239,7 @@ interface Ctx {
   peak: number | null;
   ipo: number | undefined;
   commandNumbers: number[]; // 명령에 사용자가 직접 쓴 숫자 (base: value 는 이 안의 숫자만 허용)
+  bbPeriod: number; // 화면에서 고른 볼린저 밴드 기간
 }
 
 // 그 날짜 이하의 마지막 봉 (휴장일이면 직전 거래일)
@@ -283,8 +294,8 @@ function resolvePrice(ref: PriceRef | undefined, ctx: Ctx, pointDate?: string): 
     case "bb_lower": {
       // 그 날(없으면 마지막 봉)의 볼린저 밴드 값
       const c = candleOn(ctx.candles, ref.date ?? pointDate ?? ctx.candles.at(-1)?.date);
-      const b = c ? bollinger(ctx.candles.map((x) => x.close))[ctx.candles.indexOf(c)] : null;
-      if (!b) throw new Error(`볼린저 밴드는 봉 ${BB_PERIOD}개부터 계산됩니다 (지금 ${ctx.candles.length}개)`);
+      const b = c ? bollinger(ctx.candles.map((x) => x.close), ctx.bbPeriod)[ctx.candles.indexOf(c)] : null;
+      if (!b) throw new Error(`${ctx.bbPeriod}일 볼린저 밴드는 봉 ${ctx.bbPeriod}개부터 계산됩니다 (지금 ${ctx.candles.length}개)`);
       p = b[ref.base.slice(3) as "upper" | "middle" | "lower"];
       break;
     }
@@ -348,6 +359,7 @@ function commandPrompt(
   settings: ChartSettings,
   drawings: Drawing[],
   principles: { title: string; body: string }[],
+  bbPeriod: number,
 ): string {
   const ipo = CHART_CONFIG[company.id]?.ipoPrice;
   const rows = candles.slice(-150).map((c) => `${c.date} ${c.open} ${c.high} ${c.low} ${c.close} ${c.volume}`);
@@ -375,7 +387,7 @@ ${command}
 - 가격은 숫자를 직접 쓰지 말고 기준으로 지정한다. 실제 숫자는 프로그램이 계산한다.
   base: open|high|low|close(+date: 그 날 봉) · max_high|min_low(+from/to: 기간 최고가·최저가, 생략하면 전체)
         · peak(사용자 고점) · ipo(공모가) · last(마지막 종가) · value(+value: 사용자가 명령에 숫자를 직접 말했을 때만)
-        · bb_upper|bb_middle|bb_lower(+date, 생략하면 마지막 봉: 볼린저 밴드 ${BB_PERIOD}일·2σ 상단·중심·하단. 봉 ${BB_PERIOD}개부터)
+        · bb_upper|bb_middle|bb_lower(+date, 생략하면 마지막 봉: 볼린저 밴드 ${bbPeriod}일·2σ 상단·중심·하단. 봉 ${bbPeriod}개부터)
   pct: 기준 대비 퍼센트 (예: 고점 -10% → base peak, pct -10)
 - op=add 의 kind
   - hline: price
@@ -399,7 +411,7 @@ export interface CommandResult {
   failed: string[];
 }
 
-export async function runChartCommand(company: Company, command: string): Promise<CommandResult> {
+export async function runChartCommand(company: Company, command: string, opts: { bbPeriod: number }): Promise<CommandResult> {
   const pool = getPool();
   const [candles, settings, drawings, principles] = await Promise.all([
     fetchCandles(company),
@@ -409,7 +421,7 @@ export async function runChartCommand(company: Company, command: string): Promis
   ]);
   if (candles.length === 0) throw new Error("일봉을 불러오지 못했습니다");
   const out = await askClaude<{ reply: string; actions: AiAction[] }>(
-    commandPrompt(company, command, candles, settings, drawings, principles.rows),
+    commandPrompt(company, command, candles, settings, drawings, principles.rows, opts.bbPeriod),
     COMMAND_SCHEMA,
   );
 
@@ -418,6 +430,7 @@ export async function runChartCommand(company: Company, command: string): Promis
     peak: settings.peak,
     ipo: CHART_CONFIG[company.id]?.ipoPrice,
     commandNumbers: (command.replaceAll(",", "").match(/\d+(?:\.\d+)?/g) ?? []).map(Number),
+    bbPeriod: opts.bbPeriod,
   };
   const failed: string[] = [];
   const changes: string[] = [];

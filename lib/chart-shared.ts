@@ -55,6 +55,9 @@ export function peakLevels(s: ChartSettings): { step: number; price: number }[] 
 // 볼린저 밴드: 중심 = n일 이동평균, 상·하단 = 중심 ± k × n일 표준편차(모표준편차, 통상 방식).
 // 봉이 n개 이상인 날부터 값이 있다. 결과는 candles 와 같은 길이 (값이 없는 날은 null).
 export const BB_PERIOD = 20;
+// 고를 수 있는 기간. 상장 직후처럼 봉이 20개보다 적으면 화면은 10일로 시작한다.
+export const BB_PERIODS = [10, 20] as const;
+export const defaultBbPeriod = (bars: number) => (bars >= BB_PERIOD ? BB_PERIOD : BB_PERIODS[0]);
 export const BB_K = 2;
 export interface BollingerPoint {
   upper: number;

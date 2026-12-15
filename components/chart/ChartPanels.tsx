@@ -15,9 +15,18 @@ const EXAMPLES = [
   "AI가 그린 그림을 모두 지워줘",
 ];
 
-// 명령창: 자연어로 지시하면 Claude 가 작도한다 (가격 숫자는 서버 코드가 계산).
-export function CommandPanel({ companyId, onDone }: { companyId: string; onDone: (d: Drawing[], s: ChartSettings) => void }) {
+// 명령창 (차트 카드 맨 위 한 줄): 자연어로 지시하면 Claude 가 작도한다 (가격 숫자는 서버 코드가 계산).
+export function CommandPanel({
+  companyId,
+  bbPeriod,
+  onDone,
+}: {
+  companyId: string;
+  bbPeriod: number;
+  onDone: (d: Drawing[], s: ChartSettings) => void;
+}) {
   const [text, setText] = useState("");
+  const [showExamples, setShowExamples] = useState(false);
   const [reply, setReply] = useState<{ text: string; added: number; changes: string[]; failed: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -26,8 +35,9 @@ export function CommandPanel({ companyId, onDone }: { companyId: string; onDone:
     if (!command.trim() || pending) return;
     setError(null);
     setReply(null);
+    setShowExamples(false);
     startTransition(async () => {
-      const r = await runCommand(companyId, command);
+      const r = await runCommand(companyId, command, bbPeriod);
       if (!r.ok) {
         setError(r.error);
         return;
@@ -40,65 +50,74 @@ export function CommandPanel({ companyId, onDone }: { companyId: string; onDone:
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-[28px] bg-surface p-4 sm:p-6"
+      className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         run(text);
       }}
     >
-      <label htmlFor="chart-command" className="text-[17px] font-semibold tracking-[-0.02em]">
-        AI에게 작도 명령
-      </label>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <textarea
+      <div className="flex gap-2">
+        <label htmlFor="chart-command" className="sr-only">
+          AI에게 작도 명령
+        </label>
+        <input
           id="chart-command"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              run(text);
-            }
-          }}
-          rows={2}
           maxLength={500}
-          placeholder="예: 12월 고점에서 −15% 선을 빨간색으로 그려줘"
-          className="min-h-12 flex-1 resize-y rounded-[18px] bg-alt px-4 py-3 text-[15px] leading-[1.5] placeholder:text-ink-3 focus:ring-2 focus:ring-accent-fill focus:outline-none"
+          autoComplete="off"
+          placeholder="AI에게 명령 — 예: 12월 고점에서 −15% 선을 빨간색으로 그려줘"
+          className="min-h-11 min-w-0 flex-1 rounded-full bg-alt px-5 text-[15px] placeholder:text-ink-3 focus:ring-2 focus:ring-accent-fill focus:outline-none"
         />
         <button
           type="submit"
           disabled={pending || !text.trim()}
-          className="min-h-12 rounded-full bg-accent-fill px-6 text-[15px] font-semibold text-white disabled:opacity-40"
+          className="min-h-11 flex-none rounded-full bg-accent-fill px-5 text-[15px] font-semibold text-white disabled:opacity-40"
         >
           {pending ? "그리는 중…" : "그리기"}
         </button>
+        <button
+          type="button"
+          aria-expanded={showExamples}
+          onClick={() => setShowExamples((v) => !v)}
+          className="min-h-11 flex-none rounded-full px-3 text-sm text-ink-2 hover:bg-alt"
+        >
+          예시
+        </button>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {EXAMPLES.map((ex) => (
-          <button
-            key={ex}
-            type="button"
-            disabled={pending}
-            onClick={() => run(ex)}
-            className="rounded-full bg-alt px-3 py-1.5 text-left text-xs text-ink-2 hover:bg-line disabled:opacity-40"
-          >
-            {ex}
-          </button>
-        ))}
-      </div>
-      <div role="status" className="text-sm">
-        {pending && <p className="text-ink-3">AI가 차트를 보고 그리는 중입니다… 보통 10~30초 걸립니다.</p>}
-        {error && <p className="text-mood-off">그리지 못했습니다: {error}</p>}
+      {showExamples && (
+        <div className="flex flex-wrap gap-2">
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              disabled={pending}
+              onClick={() => run(ex)}
+              className="rounded-full bg-alt px-3 py-1.5 text-left text-xs text-ink-2 hover:bg-line disabled:opacity-40"
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+      )}
+      <div role="status" className="text-sm empty:hidden">
+        {pending && <p className="px-2 text-ink-3">AI가 차트를 보고 그리는 중입니다… 보통 10~30초 걸립니다.</p>}
+        {error && <p className="px-2 text-mood-off">그리지 못했습니다: {error}</p>}
         {reply && (
-          <div className="flex flex-col gap-1 rounded-[18px] bg-alt p-4">
-            <p className="text-ink">{reply.text}</p>
-            {reply.added > 0 && (
-              <p className="text-xs text-ink-3">
-                그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가·볼린저 밴드 ± %)으로 프로그램이 계산했습니다.
-              </p>
-            )}
-            {reply.changes.length > 0 && <p className="text-xs font-semibold text-eyebrow">바뀐 것: {reply.changes.join(" / ")}</p>}
-            {reply.failed.length > 0 && <p className="text-xs text-mood-off">그리지 못한 것: {reply.failed.join(" / ")}</p>}
+          <div className="flex items-start gap-3 rounded-[18px] bg-alt px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="text-ink">{reply.text}</p>
+              {reply.added > 0 && (
+                <p className="text-xs text-ink-3">
+                  그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가·볼린저 밴드 ± %)으로 프로그램이 계산했습니다.
+                </p>
+              )}
+              {reply.changes.length > 0 && <p className="text-xs font-semibold text-eyebrow">바뀐 것: {reply.changes.join(" / ")}</p>}
+              {reply.failed.length > 0 && <p className="text-xs text-mood-off">그리지 못한 것: {reply.failed.join(" / ")}</p>}
+            </div>
+            <button type="button" onClick={() => setReply(null)} aria-label="답변 닫기" className="flex-none px-1 text-ink-3 hover:text-ink">
+              ✕
+            </button>
           </div>
         )}
       </div>
