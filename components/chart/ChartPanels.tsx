@@ -8,7 +8,14 @@ import type { Candle } from "@/lib/quotes";
 const fmt = (v: number, currency: string) =>
   currency === "KRW" ? `${Math.round(v).toLocaleString("ko-KR")}원` : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const EXAMPLES = [
+// 공모가가 있는 종목(상장 1년 안)은 상장 기준 예시, 아니면 최근 기간 기준 예시
+const EXAMPLES_RECENT = [
+  "최근 3개월 최고가를 고점으로 정하고 −10%, −20%, −30% 분할매수선을 그려줘",
+  "최근 3개월 저점 두 개를 잇는 지지 추세선을 오른쪽으로 연장해서 그려줘",
+  "볼린저 밴드 상단과 하단에 수평선을 그려줘",
+  "AI가 그린 그림을 모두 지워줘",
+];
+const EXAMPLES_IPO = [
   "상장 이후 최고가를 고점으로 정하고 −10%, −20%, −30% 분할매수선을 그려줘",
   "상장 이후 저점 두 개를 잇는 지지 추세선을 오른쪽으로 연장해서 그려줘",
   "공모가와 상장 첫날 시가 사이를 구간으로 표시해줘",
@@ -19,10 +26,12 @@ const EXAMPLES = [
 export function CommandPanel({
   companyId,
   bbPeriod,
+  hasIpo,
   onDone,
 }: {
   companyId: string;
   bbPeriod: number;
+  hasIpo: boolean;
   onDone: (d: Drawing[], s: ChartSettings) => void;
 }) {
   const [text, setText] = useState("");
@@ -87,7 +96,7 @@ export function CommandPanel({
       </div>
       {showExamples && (
         <div className="flex flex-wrap gap-2">
-          {EXAMPLES.map((ex) => (
+          {(hasIpo ? EXAMPLES_IPO : EXAMPLES_RECENT).map((ex) => (
             <button
               key={ex}
               type="button"

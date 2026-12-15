@@ -13,7 +13,7 @@ const NAV = [
   { href: "/#trends", label: "흐름" },
   { href: "/#prices", label: "주가" },
   { href: "/#briefing", label: "브리핑" },
-  { href: "/chart/anthropic", label: "차트" },
+  { href: "/chart", label: "차트" },
   { href: "/journal", label: "일기" },
   { href: "/briefings", label: "지난 브리핑" },
 ];
