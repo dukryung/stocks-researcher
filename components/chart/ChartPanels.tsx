@@ -18,7 +18,7 @@ const EXAMPLES = [
 // 명령창: 자연어로 지시하면 Claude 가 작도한다 (가격 숫자는 서버 코드가 계산).
 export function CommandPanel({ companyId, onDone }: { companyId: string; onDone: (d: Drawing[], s: ChartSettings) => void }) {
   const [text, setText] = useState("");
-  const [reply, setReply] = useState<{ text: string; added: number; failed: string[] } | null>(null);
+  const [reply, setReply] = useState<{ text: string; added: number; changes: string[]; failed: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -33,7 +33,7 @@ export function CommandPanel({ companyId, onDone }: { companyId: string; onDone:
         return;
       }
       onDone(r.value.drawings, r.value.settings);
-      setReply({ text: r.value.result.reply, added: r.value.result.added, failed: r.value.result.failed });
+      setReply({ text: r.value.result.reply, ...r.value.result });
       setText("");
     });
   };
@@ -92,9 +92,12 @@ export function CommandPanel({ companyId, onDone }: { companyId: string; onDone:
         {reply && (
           <div className="flex flex-col gap-1 rounded-[18px] bg-alt p-4">
             <p className="text-ink">{reply.text}</p>
-            <p className="text-xs text-ink-3">
-              그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가 ± %)으로 프로그램이 계산했습니다.
-            </p>
+            {reply.added > 0 && (
+              <p className="text-xs text-ink-3">
+                그림 {reply.added}개 추가 · 가격은 AI가 고른 기준(고가·저가·고점·공모가 ± %)으로 프로그램이 계산했습니다.
+              </p>
+            )}
+            {reply.changes.length > 0 && <p className="text-xs font-semibold text-eyebrow">바뀐 것: {reply.changes.join(" / ")}</p>}
             {reply.failed.length > 0 && <p className="text-xs text-mood-off">그리지 못한 것: {reply.failed.join(" / ")}</p>}
           </div>
         )}

@@ -51,15 +51,16 @@ export async function insertDrawing(
   );
 }
 
-export async function deleteDrawings(companyId: string, target: { id: number } | { scope: "ai" | "all" }) {
+// aiOnly: AI 명령에서 부를 때. 사용자가 직접 그린 그림은 지우지 않는다 (화면에서 직접만 지울 수 있다).
+// 지운 개수를 돌려준다.
+export async function deleteDrawings(companyId: string, target: { id: number } | { scope: "ai" | "all" }, aiOnly = false): Promise<number> {
   const pool = getPool();
-  if ("id" in target) {
-    await pool.query("DELETE FROM chart_drawings WHERE company_id = $1 AND id = $2", [companyId, target.id]);
-  } else if (target.scope === "ai") {
-    await pool.query("DELETE FROM chart_drawings WHERE company_id = $1 AND source = 'ai'", [companyId]);
-  } else {
-    await pool.query("DELETE FROM chart_drawings WHERE company_id = $1", [companyId]);
-  }
+  const onlyAi = aiOnly || ("scope" in target && target.scope === "ai") ? " AND source = 'ai'" : "";
+  const r =
+    "id" in target
+      ? await pool.query(`DELETE FROM chart_drawings WHERE company_id = $1 AND id = $2${onlyAi}`, [companyId, target.id])
+      : await pool.query(`DELETE FROM chart_drawings WHERE company_id = $1${onlyAi}`, [companyId]);
+  return r.rowCount ?? 0;
 }
 
 export async function getSettings(companyId: string): Promise<ChartSettings> {
@@ -79,15 +80,17 @@ export async function saveSettings(companyId: string, s: ChartSettings) {
 }
 
 // 투자 일기에서 이 종목을 다룬 날: AI 정리가 언급 종목으로 뽑았거나 본문에 이름이 나온 날.
+// 이름은 대소문자 무시, 티커는 대문자 한 단어로만 (ANT 가 Palantir·important 에 걸리지 않게).
 export async function journalMarks(company: Company): Promise<{ date: string; summary: string | null }[]> {
-  const names = [company.nameKo, company.ticker, company.newsEn.replace(/[()"]/g, "")].filter(Boolean);
-  const pattern = names.map((n) => n.replace(/[.*+?^${}|[\]\\]/g, "\\$&")).join("|");
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const names = [company.nameKo, company.newsEn.replace(/[()"]/g, "")].filter(Boolean).map(esc).join("|");
+  const ticker = `\\m${esc(company.ticker)}\\M`;
   const { rows } = await getPool().query<{ date: string; summary: string | null }>(
     `SELECT e.date, CASE WHEN a.status = 'done' THEN a.result->>'summary' END AS summary
      FROM journal_entries e LEFT JOIN journal_analyses a ON a.date = e.date
-     WHERE (a.status = 'done' AND a.result->'companies' ? $1) OR e.body ~* $2
+     WHERE (a.status = 'done' AND a.result->'companies' ? $1) OR e.body ~* $2 OR e.body ~ $3
      ORDER BY e.date`,
-    [company.id, pattern],
+    [company.id, names, ticker],
   );
   return rows;
 }
@@ -219,6 +222,7 @@ interface Ctx {
   candles: Candle[];
   peak: number | null;
   ipo: number | undefined;
+  commandNumbers: number[]; // 명령에 사용자가 직접 쓴 숫자 (base: value 는 이 안의 숫자만 허용)
 }
 
 // 그 날짜 이하의 마지막 봉 (휴장일이면 직전 거래일)
@@ -237,6 +241,9 @@ function resolvePrice(ref: PriceRef | undefined, ctx: Ctx, pointDate?: string): 
   let p: number | undefined;
   switch (ref.base) {
     case "value":
+      if (ref.value === undefined || !ctx.commandNumbers.some((n) => Math.abs(n - ref.value!) < 1e-9)) {
+        throw new Error("명령에 없는 가격 숫자는 쓸 수 없습니다");
+      }
       p = ref.value;
       break;
     case "open":
@@ -359,7 +366,8 @@ ${command}
   - zone: top, bottom 가격과 from, to 날짜 (생략하면 전체 기간)
   - text: date, price, text (짧게)
   label 은 짧은 이름(예: "고점 -10%"), color 는 accent(파랑, 기본)|up(빨강, 저항·고점)|down(초록, 지지·저점)|warn(주황, 주의)
-- op=delete: id 로 그림 하나 삭제. op=clear: scope "ai"(AI 그림만) 또는 "all". 사용자가 지우라고 할 때만 쓴다.
+- op=delete: id 로 AI 가 그린 그림 하나 삭제. op=clear: AI 가 그린 그림 모두 삭제. 사용자가 지우라고 할 때만 쓴다.
+  직접 그린 그림은 지울 수 없다 (지우라고 하면 reply 에 화면 목록에서 직접 지우라고 안내).
 - op=set_peak: 고점 저장 (price 기준, steps 는 사용자가 단계를 말했을 때만). 고점을 정하라는 명령에만 쓴다.
 - 날짜는 위 일봉에 있는 YYYY-MM-DD 를 쓴다. 고점·저점을 고를 때는 일봉에서 실제로 찾는다.
 - reply: 무엇을 그렸는지 한국어 1~3문장 (어느 날의 고점·저점, 어떤 기준 ± 몇 % 인지). 가격 숫자는 쓰지 않는다
@@ -370,6 +378,7 @@ ${command}
 export interface CommandResult {
   reply: string;
   added: number;
+  changes: string[]; // 지우거나 바꾼 것 (화면에 따로 보여 준다)
   failed: string[];
 }
 
@@ -387,8 +396,14 @@ export async function runChartCommand(company: Company, command: string): Promis
     COMMAND_SCHEMA,
   );
 
-  const ctx: Ctx = { candles, peak: settings.peak, ipo: CHART_CONFIG[company.id]?.ipoPrice };
+  const ctx: Ctx = {
+    candles,
+    peak: settings.peak,
+    ipo: CHART_CONFIG[company.id]?.ipoPrice,
+    commandNumbers: (command.replaceAll(",", "").match(/\d+(?:\.\d+)?/g) ?? []).map(Number),
+  };
   const failed: string[] = [];
+  const changes: string[] = [];
   let added = 0;
   for (const a of out.actions) {
     try {
@@ -402,19 +417,24 @@ export async function runChartCommand(company: Company, command: string): Promis
         });
         added++;
       } else if (a.op === "delete" && typeof a.id === "number") {
-        await deleteDrawings(company.id, { id: a.id });
+        // AI 는 AI 가 그린 그림만 지운다
+        const target = drawings.find((d) => d.id === a.id);
+        if (target?.source !== "ai") throw new Error("직접 그린 그림은 아래 목록에서 직접 지워 주세요");
+        if (await deleteDrawings(company.id, { id: a.id }, true)) changes.push(`삭제: ${target.label ?? KIND_LABEL[target.data.kind]}`);
       } else if (a.op === "clear") {
-        await deleteDrawings(company.id, { scope: a.scope === "all" ? "all" : "ai" });
+        const n = await deleteDrawings(company.id, { scope: "ai" }, true);
+        changes.push(`AI 그림 ${n}개 삭제${a.scope === "all" ? " (직접 그린 그림은 남겨 둠)" : ""}`);
       } else if (a.op === "set_peak") {
         const peak = resolvePrice(a.price, ctx);
         const steps = a.steps?.filter((s) => s > 0 && s < 100).slice(0, 8);
         const next = { peak, steps: steps?.length ? steps : settings.steps };
         await saveSettings(company.id, next);
+        changes.push(`고점 ${ctx.peak ?? "없음"} → ${peak} (단계 −${next.steps.join("%, −")}%)`);
         ctx.peak = peak; // 같은 명령 안의 다음 그림이 새 고점을 쓰도록
       }
     } catch (e) {
       failed.push(`${a.label ?? a.kind ?? a.op}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  return { reply: out.reply, added, failed };
+  return { reply: out.reply, added, changes, failed };
 }

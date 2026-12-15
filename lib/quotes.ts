@@ -109,15 +109,17 @@ export async function fetchLiveCandle(company: Company): Promise<Candle | null> 
   if (company.quote.source !== "naver_world") return null;
   const d = await getJson(`https://api.stock.naver.com/stock/${company.quote.code}/basic`);
   const date = String(d.localTradedAt ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d.openPriceRaw) return null;
-  return {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const c = {
     date,
-    open: num(d.openPriceRaw),
-    high: num(d.highPriceRaw),
-    low: num(d.lowPriceRaw),
-    close: num(d.closePriceRaw ?? d.closePrice),
+    open: num(d.openPriceRaw ?? 0),
+    high: num(d.highPriceRaw ?? 0),
+    low: num(d.lowPriceRaw ?? 0),
+    close: num(d.closePriceRaw ?? d.closePrice ?? 0),
     volume: num(d.accumulatedTradingVolumeRaw ?? 0),
   };
+  // 장 시작 전 등 값이 비어 있으면 (빈 문자열 → 0) 봉을 만들지 않는다
+  return c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 ? c : null;
 }
 
 export async function fetchHistory(company: Company, days = 180): Promise<PricePoint[]> {
