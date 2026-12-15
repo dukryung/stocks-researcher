@@ -167,6 +167,19 @@ export const COMPANIES: Company[] = [
     newsKo: "(CXMT OR 창신메모리)",
     executives: [],
   },
+  {
+    id: "anthropic",
+    nameKo: "앤트로픽",
+    ticker: "ANT",
+    market: "NASDAQ",
+    quote: { source: "naver_world", code: "ANT.O" },
+    newsEn: "Anthropic",
+    newsKo: "앤트로픽",
+    executives: [
+      { en: "Dario Amodei", ko: "다리오 아모데이" },
+      { en: "Daniela Amodei", ko: "다니엘라 아모데이" },
+    ],
+  },
 ];
 
 export const COMPANY_BY_ID = new Map(COMPANIES.map((c) => [c.id, c]));
