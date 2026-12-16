@@ -91,19 +91,31 @@ export async function saveSettings(companyId: string, s: ChartSettings) {
   );
 }
 
-// 투자 일기에서 이 종목을 다룬 날: AI 정리가 언급 종목으로 뽑았거나 본문에 이름이 나온 날.
-// 이름은 대소문자 무시, 티커는 대문자 그대로 앞뒤가 영문·숫자가 아닐 때만 (ANT 가 Palantir·important 에 걸리지 않고,
-// "ANT는" 처럼 조사가 붙어도 찾게. \m \M 은 로캘에 따라 한글을 단어 문자로 봐서 쓰지 않는다).
-export async function journalMarks(company: Company): Promise<{ date: string; summary: string | null }[]> {
+// 일기 본문에서 종목을 찾는 정규식 (PostgreSQL). \m \M 은 로캘에 따라 한글을 단어 문자로 봐서 쓰지 않는다.
+// - 한글 이름: 앞은 한글이 아니고, 뒤는 끝·한글 아님·조사만 ("메타의" O, "메타버스" X, "인텔리전스" X)
+// - 영문 이름: 대소문자 무시, 앞뒤가 영문·숫자가 아닐 때만 ("Meta" O, "metadata" X). 뉴스 검색어의 OR 는 나눠서
+// - 티커: 대문자 그대로, 앞뒤가 영문·숫자가 아닐 때만 ("ANT는" O, "Palantir" X)
+const PARTICLES = "은는이가을를의도와과에로만";
+export function journalPatterns(company: Company, aliases: string[] = []) {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const names = [company.nameKo, company.newsEn.replace(/[()"]/g, "")].filter(Boolean).map(esc).join("|");
-  const ticker = `(^|[^A-Za-z0-9])${esc(company.ticker)}($|[^A-Za-z0-9])`;
+  const ko = [company.nameKo.replace(/\s*\(.*\)/, "")].filter(Boolean).map(esc);
+  const en = [...company.newsEn.replace(/[()"]/g, "").split(/\s+OR\s+/), ...aliases].map((s) => s.trim()).filter(Boolean).map(esc);
+  return {
+    ko: `(^|[^가-힣])(${ko.join("|")})($|[^가-힣]|[${PARTICLES}])`,
+    en: `(^|[^A-Za-z0-9])(${en.join("|")})($|[^A-Za-z0-9])`,
+    ticker: `(^|[^A-Za-z0-9])${esc(company.ticker)}($|[^A-Za-z0-9])`,
+  };
+}
+
+// 투자 일기에서 이 종목을 다룬 날: AI 정리가 언급 종목으로 뽑았거나 본문에 이름·티커가 나온 날.
+export async function journalMarks(company: Company): Promise<{ date: string; summary: string | null }[]> {
+  const p = journalPatterns(company, CHART_CONFIG[company.id]?.aliases);
   const { rows } = await getPool().query<{ date: string; summary: string | null }>(
     `SELECT e.date, CASE WHEN a.status = 'done' THEN a.result->>'summary' END AS summary
      FROM journal_entries e LEFT JOIN journal_analyses a ON a.date = e.date
-     WHERE (a.status = 'done' AND a.result->'companies' ? $1) OR e.body ~* $2 OR e.body ~ $3
+     WHERE (a.status = 'done' AND a.result->'companies' ? $1) OR e.body ~ $2 OR e.body ~* $3 OR e.body ~ $4
      ORDER BY e.date`,
-    [company.id, names, ticker],
+    [company.id, p.ko, p.en, p.ticker],
   );
   return rows;
 }

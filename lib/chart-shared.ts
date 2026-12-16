@@ -1,13 +1,17 @@
 // 차트 화면과 서버가 같이 쓰는 타입·계산 (서버 전용 모듈을 import 하지 않는다).
 
 // 트레이딩뷰식 차트를 켠 종목 (이 순서로 탭이 나온다). ipo: 공모가·상장일 (공모가 기준선, AI 작도의 'ipo' 기준).
-export const CHART_CONFIG: Record<string, { ipoPrice?: number; ipoDate?: string }> = {
+// aliases: 일기에서 이 종목으로 찾을 영문 이름 (뉴스 검색어에 없는 것만, 예: "Meta Platforms" 외에 "Meta")
+export const CHART_CONFIG: Record<string, { ipoPrice?: number; ipoDate?: string; aliases?: string[] }> = {
   anthropic: { ipoPrice: 83, ipoDate: "2026-11-19" },
   nvidia: {},
   micron: {},
   spacex: { ipoPrice: 135, ipoDate: "2026-06-12" },
   intel: {},
   oracle: {},
+  google: {},
+  amazon: {},
+  meta: { aliases: ["Meta"] },
 };
 export const CHART_IDS = Object.keys(CHART_CONFIG);
 
