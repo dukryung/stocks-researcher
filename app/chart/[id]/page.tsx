@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ChartTabs from "@/components/chart/ChartTabs";
 import TradingChart from "@/components/chart/TradingChart";
 import { Section } from "@/components/ui";
 import { chartCompany, getSettings, journalMarks, listDrawings } from "@/lib/chart";
@@ -31,23 +32,13 @@ export default async function ChartPage({ params }: PageProps<"/chart/[id]">) {
   return (
     <Section>
       <div className="flex flex-col gap-3">
-        <nav className="flex flex-wrap gap-2" aria-label="차트 종목">
-          {CHART_IDS.map((cid) => {
+        <ChartTabs
+          active={company.id}
+          tabs={CHART_IDS.flatMap((cid) => {
             const c = COMPANY_BY_ID.get(cid);
-            if (!c) return null;
-            const active = cid === company.id;
-            return (
-              <Link
-                key={cid}
-                href={`/chart/${cid}`}
-                aria-current={active ? "page" : undefined}
-                className={`min-h-9 rounded-full px-4 py-1.5 text-[15px] ${active ? "bg-ink font-semibold text-bg" : "bg-alt text-ink-2 hover:bg-line"}`}
-              >
-                {c.nameKo} <span className={active ? "opacity-70" : "text-ink-3"}>{c.ticker}</span>
-              </Link>
-            );
+            return c ? [{ id: cid, name: c.nameKo, ticker: c.ticker }] : [];
           })}
-        </nav>
+        />
         <Link href={`/company/${company.id}`} className="text-[15px] text-accent hover:underline">
           ‹ {company.nameKo} 소식
         </Link>

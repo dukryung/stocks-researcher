@@ -710,13 +710,13 @@ export default function TradingChart({
         />
         {/* 도구 줄 */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-full bg-alt p-1" role="group" aria-label="기간">
+          <div className="flex max-w-full overflow-x-auto rounded-full bg-alt p-1" role="group" aria-label="기간">
             {ranges.map((r) => (
               <button
                 key={r.id}
                 type="button"
                 onClick={() => applyRange(r.id)}
-                className={`min-h-8 rounded-full px-3 text-sm ${range === r.id ? "bg-surface font-semibold shadow-sm" : "text-ink-2"}`}
+                className={`min-h-8 flex-none rounded-full px-3 text-sm whitespace-nowrap ${range === r.id ? "bg-surface font-semibold shadow-sm" : "text-ink-2"}`}
               >
                 {r.label}
               </button>
