@@ -2,7 +2,7 @@
 // AI 는 "12/14 고가에서 -10%" 처럼 가격의 기준만 고르고, 실제 숫자는 resolvePrice 가 캔들에서 계산한다.
 
 import { askClaude } from "./claude";
-import { COMPANY_BY_ID, type Company } from "./companies";
+import type { Company } from "./companies";
 import {
   CHART_CONFIG,
   DEFAULT_STEPS,
@@ -18,10 +18,6 @@ import {
 import { getPool } from "./db";
 import { fetchCandles, type Candle } from "./quotes";
 
-export function chartCompany(id: string): Company | null {
-  return id in CHART_CONFIG ? (COMPANY_BY_ID.get(id) ?? null) : null;
-}
-
 // 저장 ----------------------------------------------------------------------------
 
 interface DrawingRow {
@@ -32,6 +28,19 @@ interface DrawingRow {
   color: DrawingColor;
   source: "user" | "ai";
   prompt: string | null;
+}
+
+// 검색으로 열었던 종목(네이버 코드로 저장)을 나중에 관심 기업에 추가하면, 그 코드로 쌓인 그림·설정을 기업 id 로 옮긴다.
+// 관심 기업 차트를 열 때마다 부르며, 옮길 것이 없으면 아무것도 바꾸지 않는다. 설정은 기업 id 쪽이 이미 있으면 그대로 둔다.
+export async function adoptCodeData(company: Company) {
+  const code = company.quote.code;
+  if (code === company.id) return;
+  const pool = getPool();
+  await pool.query("UPDATE chart_drawings SET company_id = $1 WHERE company_id = $2", [company.id, code]);
+  await pool.query(
+    "UPDATE chart_settings SET company_id = $1 WHERE company_id = $2 AND NOT EXISTS (SELECT 1 FROM chart_settings WHERE company_id = $1)",
+    [company.id, code],
+  );
 }
 
 export async function listDrawings(companyId: string): Promise<Drawing[]> {
@@ -102,8 +111,10 @@ export function journalPatterns(company: Company, aliases: string[] = []) {
   const en = [...company.newsEn.replace(/[()"]/g, "").split(/\s+OR\s+/), ...aliases].map((s) => s.trim()).filter(Boolean).map(esc);
   return {
     ko: `(^|[^가-힣])(${ko.join("|")})($|[^가-힣]|[${PARTICLES}])`,
-    en: `(^|[^A-Za-z0-9])(${en.join("|")})($|[^A-Za-z0-9])`,
-    ticker: `(^|[^A-Za-z0-9])${esc(company.ticker)}($|[^A-Za-z0-9])`,
+    // 검색으로 연 종목처럼 영문 이름이 없으면 아무것도 맞지 않는 패턴
+    en: en.length ? `(^|[^A-Za-z0-9])(${en.join("|")})($|[^A-Za-z0-9])` : "[^\\s\\S]",
+    // 한 글자 티커(F, T 등)는 일기 속 단독 대문자와 헷갈리므로 찾지 않는다
+    ticker: company.ticker.length > 1 ? `(^|[^A-Za-z0-9])${esc(company.ticker)}($|[^A-Za-z0-9])` : "[^\\s\\S]",
   };
 }
 
