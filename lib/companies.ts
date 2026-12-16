@@ -180,6 +180,20 @@ export const COMPANIES: Company[] = [
       { en: "Daniela Amodei", ko: "다니엘라 아모데이" },
     ],
   },
+  {
+    id: "oracle",
+    nameKo: "오라클",
+    ticker: "ORCL",
+    market: "NYSE",
+    quote: { source: "naver_world", code: "ORCL.K" },
+    newsEn: "Oracle",
+    newsKo: "오라클",
+    executives: [
+      { en: "Larry Ellison", ko: "래리 엘리슨" },
+      { en: "Clay Magouyrk", ko: "클레이 마구이크" },
+      { en: "Mike Sicilia", ko: "마이크 시실리아" },
+    ],
+  },
 ];
 
 export const COMPANY_BY_ID = new Map(COMPANIES.map((c) => [c.id, c]));

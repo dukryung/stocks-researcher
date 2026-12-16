@@ -6,6 +6,8 @@ export const CHART_CONFIG: Record<string, { ipoPrice?: number; ipoDate?: string 
   nvidia: {},
   micron: {},
   spacex: { ipoPrice: 135, ipoDate: "2026-06-12" },
+  intel: {},
+  oracle: {},
 };
 export const CHART_IDS = Object.keys(CHART_CONFIG);
 
