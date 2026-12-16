@@ -17,7 +17,8 @@ export default function ChartTabs({ tabs, active }: { tabs: { id: string; name: 
   return (
     <nav
       ref={navRef}
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      // relative: 탭의 offsetLeft 가 nav 기준이 되도록
+      className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
       aria-label="차트 종목"
     >
       {tabs.map((t) => {
