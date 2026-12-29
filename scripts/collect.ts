@@ -1,10 +1,10 @@
 // 매일 아침 실행하는 수집 스크립트 (npm run collect).
-//   1. 기업별·매크로 Google News 수집 (영어·한국어)
+//   1. 기업별·매크로·정치지정학(world) Google News 수집 (영어·한국어)
 //   2. 처음 보는 기사만 claude CLI 로 분류 + 한국어 요약
-//   3. 주가·매크로 지표 스냅샷 + 오늘의 핵심·매크로 시황 요약을 briefings 에 저장
+//   3. 주가·매크로 지표 스냅샷 + 오늘의 핵심·매크로 시황·오늘의 세계 요약을 briefings 에 저장
 //
 // 옵션: --since-hours=N        기본 72시간 대신 최근 N시간 기사를 대상으로 한다.
-//       --only=nvidia,amd,macro 일부 기업(또는 macro)만 처리한다 (테스트용).
+//       --only=nvidia,amd,macro,world 일부 기업(또는 macro·world)만 처리한다 (테스트용).
 
 import { askClaude } from "../lib/claude";
 import { COMPANIES, COMPANY_BY_ID, type Company } from "../lib/companies";
@@ -21,6 +21,8 @@ import {
 import { fetchCompanyNews, fetchMacroNews, type RawArticle } from "../lib/news";
 import { fetchAllQuotes } from "../lib/quotes";
 import type { Category } from "../lib/categories";
+import { WORLD_ID, buildWorldSummary, collectWorldArticles } from "../lib/world-collect";
+import type { WorldSummary } from "../lib/world";
 
 const CONCURRENCY = 3;
 // 매번 Google News 검색 범위(when:3d)와 같은 72시간을 본다. 이미 분류한 기사는 url 로 걸러지므로
@@ -321,8 +323,9 @@ async function main() {
   const only = arg("only")?.split(",");
   const targets = only ? COMPANIES.filter((c) => only.includes(c.id)) : COMPANIES;
   const withMacro = !only || only.includes(MACRO_ID);
+  const withWorld = !only || only.includes(WORLD_ID);
   log(
-    `브리핑 ${briefingDate} 수집 시작 — ${since.toISOString()} 이후 기사, 대상 ${targets.length}개 기업${withMacro ? " + 매크로" : ""}`,
+    `브리핑 ${briefingDate} 수집 시작 — ${since.toISOString()} 이후 기사, 대상 ${targets.length}개 기업${withMacro ? " + 매크로" : ""}${withWorld ? " + 세계" : ""}`,
   );
 
   const summaries: Record<string, string> = {};
@@ -334,6 +337,15 @@ async function main() {
         console.error(`[${MACRO_ID}] 실패:`, e instanceof Error ? e.message : e);
       })
     : Promise.resolve();
+  // 정치·지정학 기사도 함께 (매크로 검색이 끝난 뒤 이어서 보내 Google News 429 를 피한다)
+  const worldTask = withWorld
+    ? macroTask.then(() =>
+        collectWorldArticles(since, () => briefingDate).catch((e) => {
+          failures.push(WORLD_ID);
+          console.error(`[${WORLD_ID}] 실패:`, e instanceof Error ? e.message : e);
+        }),
+      )
+    : Promise.resolve();
   await runPool(targets, async (company) => {
     try {
       const summary = await processCompany(company, since, briefingDate);
@@ -344,6 +356,7 @@ async function main() {
     }
   });
   await macroTask;
+  await worldTask;
 
   const [quotes, indicators] = await Promise.all([fetchAllQuotes(), fetchMacroIndicators()]);
   // 핵심 요약이 실패해도 브리핑 행은 저장한다. 기사는 이미 저장돼 다음 실행에서 다시 분류되지 않으므로,
@@ -365,23 +378,34 @@ async function main() {
     }
   }
 
+  let world: WorldSummary | null = null;
+  if (withWorld) {
+    try {
+      world = await buildWorldSummary(briefingDate, indicators);
+    } catch (e) {
+      failures.push(`${WORLD_ID}-summary`);
+      console.error(`[${WORLD_ID}] 세계 정리 실패:`, e instanceof Error ? e.message : e);
+    }
+  }
+
   // 같은 날 다시 실행하면 새 소식이 있는 기업 요약만 덮어쓰고 주가·핵심 요약·매크로 시황은 갱신한다.
   // 핵심 요약·매크로 시황 생성에 실패하면 기존 값을 유지한다 (처음이면 핵심 요약은 안내 문구).
   await pool.query(
-    `INSERT INTO briefings (date, headline_ko, company_summaries, prices, macro, created_at)
-     VALUES ($1, COALESCE($2::text, $6::text), $3, $4, $5, now())
+    `INSERT INTO briefings (date, headline_ko, company_summaries, prices, macro, world, created_at)
+     VALUES ($1, COALESCE($2::text, $6::text), $3, $4, $5, $7, now())
      ON CONFLICT (date) DO UPDATE SET
        headline_ko = COALESCE($2::text, briefings.headline_ko),
        company_summaries = briefings.company_summaries || EXCLUDED.company_summaries,
        prices = EXCLUDED.prices,
        macro = COALESCE(EXCLUDED.macro, briefings.macro),
+       world = COALESCE(EXCLUDED.world, briefings.world),
        created_at = now()`,
-    [briefingDate, headline, summaries, quotes, macro, "핵심 요약을 만들지 못했습니다. 아래 기사 목록을 확인하세요."],
+    [briefingDate, headline, summaries, quotes, macro, "핵심 요약을 만들지 못했습니다. 아래 기사 목록을 확인하세요.", world],
   );
 
   log(`브리핑 ${briefingDate} 저장 완료${failures.length ? ` (실패: ${failures.join(", ")})` : ""}`);
   await pool.end();
-  const attempted = targets.length + (withMacro ? 1 : 0);
+  const attempted = targets.length + (withMacro ? 1 : 0) + (withWorld ? 1 : 0);
   if (failures.length >= attempted) process.exit(1);
 }
 

@@ -98,6 +98,40 @@ const MACRO_QUERIES: { q: string; lang: "en" | "ko" }[] = [
 ];
 const MAX_PER_MACRO_FEED = 15;
 
+// 정치·지정학 검색어 ("오늘의 세계"). 지역별로 나눠 한 지역이 결과를 독차지하지 않게 한다.
+// 검색 범위는 3일 (백필도 같은 검색으로 한다). 실제 대상은 since 이후 기사.
+const WORLD_QUERIES: { q: string; lang: "en" | "ko" }[] = [
+  { q: '("White House" OR Trump OR Congress OR "Supreme Court" OR "executive order") (tariff OR sanctions OR policy OR bill OR shutdown) when:3d', lang: "en" },
+  { q: '(China OR Beijing OR "Xi Jinping") (Taiwan OR "export controls" OR sanctions OR military OR "trade talks") when:3d', lang: "en" },
+  { q: '("North Korea" OR "South Korea" OR Seoul OR Pyongyang) (missile OR election OR tariff OR summit OR president) when:3d', lang: "en" },
+  { q: '(Japan OR Tokyo) ("prime minister" OR election OR defense OR China OR tariff OR diet) when:3d', lang: "en" },
+  { q: '(EU OR "European Union" OR NATO OR Germany OR France OR Britain) (sanctions OR election OR tariff OR defense OR government) when:3d', lang: "en" },
+  { q: '(Brazil OR Mexico OR Argentina OR Venezuela OR Chile OR Colombia) (election OR tariff OR protest OR sanctions OR government) when:3d', lang: "en" },
+  { q: '(Iran OR Israel OR Gaza OR "Middle East" OR Russia OR Ukraine OR "Red Sea" OR Hormuz) (attack OR strike OR ceasefire OR sanctions OR talks) when:3d', lang: "en" },
+  { q: "(트럼프 OR 백악관 OR 미국 의회) (관세 OR 제재 OR 행정명령 OR 정책) when:3d", lang: "ko" },
+  { q: "(중국 OR 시진핑 OR 대만) (수출통제 OR 제재 OR 군사 OR 무역협상) when:3d", lang: "ko" },
+  { q: "(북한 OR 대통령실 OR 국회 OR 한미) (외교 OR 정상회담 OR 미사일 OR 관세 OR 선거) when:3d", lang: "ko" },
+  { q: "(일본 총리 OR 일본 정부 OR 한일) (외교 OR 선거 OR 방위 OR 관세) when:3d", lang: "ko" },
+  { q: "(유럽 OR EU OR 나토) (제재 OR 관세 OR 선거 OR 우크라이나) when:3d", lang: "ko" },
+  { q: "(브라질 OR 멕시코 OR 아르헨티나 OR 베네수엘라 OR 남미) (대선 OR 관세 OR 정부 OR 시위) when:3d", lang: "ko" },
+  { q: "(중동 OR 이란 OR 이스라엘 OR 러시아 OR 우크라이나 OR 홍해) (공격 OR 휴전 OR 제재 OR 협상) when:3d", lang: "ko" },
+];
+const MAX_PER_WORLD_FEED = 10;
+
+// day(YYYY-MM-DD)를 주면 그날만 검색한다 (백필: 검색마다 최신 몇 건만 오므로 날짜를 나눠야 지난날 기사가 채워진다).
+export async function fetchWorldNews(since: Date, day?: string): Promise<RawArticle[]> {
+  const next = day && new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const articles: RawArticle[] = [];
+  for (const { q, lang } of WORLD_QUERIES) {
+    try {
+      articles.push(...(await fetchFeed(day ? q.replace("when:3d", `after:${day} before:${next}`) : q, lang, MAX_PER_WORLD_FEED)));
+    } catch (e) {
+      console.error(`[world-news] ${q}:`, e instanceof Error ? e.message : e);
+    }
+  }
+  return dedupeSince(articles, since);
+}
+
 // 기업 수집과 동시에 돌기 때문에 검색 9개를 한꺼번에 보내지 않고 차례로 보낸다 (429 방지).
 export async function fetchMacroNews(since: Date): Promise<RawArticle[]> {
   const articles: RawArticle[] = [];
