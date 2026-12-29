@@ -12,6 +12,7 @@ import {
   validDrawing,
   type CommandResult,
 } from "@/lib/chart";
+import { hasSession, requireSession } from "@/lib/auth";
 import { fetchLiveCandle, type Candle } from "@/lib/quotes";
 import { resolveChartCompany, searchSymbols, type SymbolHit } from "@/lib/symbols";
 
@@ -24,8 +25,10 @@ async function company(id: string) {
   return c;
 }
 
+// 로그인 확인(proxy.ts 에 더한 이중 확인) 후 실행하고, 오류는 메시지로 돌려준다
 async function guard<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
+    await requireSession();
     return { ok: true, value: await fn() };
   } catch (e) {
     console.error("[chart]", e);
@@ -99,6 +102,7 @@ export async function runCommand(
 
 export async function liveCandle(companyId: string): Promise<Candle | null> {
   try {
+    await requireSession();
     return await fetchLiveCandle(await company(companyId));
   } catch (e) {
     console.error("[chart] live:", e);
@@ -108,5 +112,6 @@ export async function liveCandle(companyId: string): Promise<Candle | null> {
 
 // 종목 검색 (차트 상단 검색창)
 export async function findSymbols(query: string): Promise<SymbolHit[]> {
+  if (!(await hasSession())) return [];
   return typeof query === "string" ? searchSymbols(query) : [];
 }

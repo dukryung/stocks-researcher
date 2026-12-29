@@ -9,7 +9,8 @@
     "lint": "eslint",
     "db:init": "tsx --env-file=.env.local scripts/db-init.ts",
     "collect": "tsx --env-file=.env.local scripts/collect.ts",
-    "world:backfill": "tsx --env-file=.env.local scripts/world-backfill.ts"
+    "world:backfill": "tsx --env-file=.env.local scripts/world-backfill.ts",
+    "auth:set-password": "tsx --env-file=.env.local scripts/set-password.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.11.2",

@@ -1,8 +1,9 @@
 "use server";
 
-// 웹서버는 127.0.0.1 에만 열리므로(npm start) 별도 인증 없이 로컬 사용자만 호출할 수 있다.
+// 로그인한 경우만 (proxy.ts 에 더해 액션 안에서도 확인한다).
 
 import { after } from "next/server";
+import { LOGIN_REQUIRED, hasSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { todayKst } from "@/lib/format";
 import { getEntry, hashBody, isDate as isDateFormat, markPending, runAnalysis, saveEntry } from "@/lib/journal";
@@ -19,6 +20,7 @@ function refresh(date: string) {
 }
 
 export async function saveJournal(date: string, body: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await hasSession())) return { ok: false, error: LOGIN_REQUIRED };
   if (!isDate(date)) return { ok: false, error: "날짜가 올바르지 않습니다." };
   const text = String(body ?? "").trim();
   if (!text) return { ok: false, error: "내용을 적어 주세요." };
@@ -30,6 +32,7 @@ export async function saveJournal(date: string, body: string): Promise<{ ok: tru
 
 // "정리하기": 저장된 본문을 pending 으로 기록하고, 응답을 보낸 뒤 Claude 분석을 돌린다 (30초~1분).
 export async function requestAnalysis(date: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!(await hasSession())) return { ok: false, error: LOGIN_REQUIRED };
   if (!isDate(date)) return { ok: false, error: "날짜가 올바르지 않습니다." };
   const { entry } = await getEntry(date);
   if (!entry) return { ok: false, error: "먼저 일기를 저장해 주세요." };

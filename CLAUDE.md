@@ -23,6 +23,9 @@
 - `principles`(투자 원칙)는 사용자가 직접 입력한 데이터다. 화면·저장 로직을 시험할 때는 실제 DB 대신
   복사본(`createdb stocks_researcher_test` + `pg_dump | psql`)을 쓰고 끝나면 지운다.
   원칙 저장이 "전체 삭제 후 화면 순서대로 다시 삽입"(한 트랜잭션)인 것은 의도된 설계다.
+- 로그인: `proxy.ts` 가 모든 화면·요청을 막고, 서버 액션은 안에서 `hasSession()`/`requireSession()`(lib/auth.ts)으로
+  다시 확인한다. 새 서버 액션도 반드시 이 확인을 넣는다. `app_auth`(비밀번호 해시·세션 서명 키)는 읽거나 출력하지 않는다.
+  밖에서는 Tailscale(`tailscale serve`, 내 기기만)로만 접속한다 — README '로그인 · 밖에서 접속'.
 
 ## 수집 · 외부 API
 - 분류·요약은 Anthropic API 키가 아니라 로그인된 `claude` CLI(구독)를 `lib/claude.ts` 로 호출한다.
