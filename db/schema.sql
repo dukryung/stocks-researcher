@@ -87,3 +87,8 @@ CREATE TABLE IF NOT EXISTS chart_settings (
   steps      JSONB NOT NULL DEFAULT '[10, 20, 30]',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- "오늘의 세계" (정치·지정학). 기사는 company_id = 'world', category = 유형(conflict·trade·politics·diplomacy·policy),
+-- tags = {region, impacts[]}. 하루 정리(핵심 이슈·위험 온도·이슈 추적)는 briefings.world (lib/world.ts WorldSummary).
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS tags JSONB;
+ALTER TABLE briefings ADD COLUMN IF NOT EXISTS world JSONB;

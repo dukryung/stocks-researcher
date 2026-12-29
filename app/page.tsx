@@ -6,11 +6,12 @@ import MacroSection from "@/components/MacroSection";
 import PriceGrid, { PriceGridSkeleton } from "@/components/PriceGrid";
 import PrinciplesHero from "@/components/PrinciplesHero";
 import TrendsSection, { TrendsHeader, TrendsSkeleton } from "@/components/TrendsSection";
+import WorldSection from "@/components/WorldSection";
 import { Section, SectionHeader } from "@/components/ui";
 import { COMPANIES } from "@/lib/companies";
 import { formatBriefingDate, todayKst } from "@/lib/format";
 import { fetchMacroIndicators, type MacroValue } from "@/lib/macro";
-import { getBriefing, getBriefingArticles, getMacroArticles, getPrinciples } from "@/lib/queries";
+import { getBriefing, getBriefingArticles, getMacroArticles, getPrinciples, getWorldDay } from "@/lib/queries";
 import { fetchAllQuotes } from "@/lib/quotes";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ async function LiveMacroIndicators({ snapshot }: { snapshot: Record<string, Macr
 }
 
 export default async function Home() {
-  const [principles, briefing] = await Promise.all([getPrinciples(), getBriefing()]);
+  const [principles, briefing, world] = await Promise.all([getPrinciples(), getBriefing(), getWorldDay()]);
   const [articles, macroArticles] = briefing
     ? await Promise.all([getBriefingArticles(briefing.date), getMacroArticles(briefing.date, 6)])
     : [[], []];
@@ -52,6 +53,9 @@ export default async function Home() {
             </Suspense>
           }
         />
+        <div id="world" className="mt-10 flex scroll-mt-14 flex-col gap-10 border-t border-line-strong pt-20">
+          <WorldSection day={world} limit={6} />
+        </div>
         <div id="trends" className="mt-10 flex scroll-mt-14 flex-col gap-10 border-t border-line-strong pt-20">
           <TrendsHeader />
           <Suspense fallback={<TrendsSkeleton />}>

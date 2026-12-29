@@ -1,6 +1,8 @@
 import { getPool } from "./db";
 import type { VisibleCategory } from "./categories";
-import { MACRO_CATEGORIES, type MacroCategory, type MacroSummary } from "./macro";
+import { MACRO_CATEGORIES, type MacroCategory, type MacroSummary, type MacroValue } from "./macro";
+import type { Quote } from "./quotes";
+import { WORLD_TYPES, type WorldIssue, type WorldRegion, type WorldSummary, type WorldType } from "./world";
 
 export interface Principle {
   id: number;
@@ -100,6 +102,68 @@ export async function getCompanyArticles(companyId: string, days = 30): Promise<
      WHERE company_id = $1 AND ${VISIBLE} AND published_at > now() - make_interval(days => $2)
      ORDER BY published_at DESC`,
     [companyId, days],
+  );
+  return rows;
+}
+
+// 오늘의 세계 ------------------------------------------------------------------------
+
+// 하루 정리 + 그날 브리핑의 지표·주가 스냅샷 (이슈 옆에 그날 지표 변화를 붙이는 데 쓴다)
+export interface WorldDay {
+  date: string;
+  world: WorldSummary;
+  indicators: Record<string, MacroValue | null>;
+  prices: Record<string, Quote | null> | null;
+  created_at: Date;
+}
+
+export async function getWorldDay(date?: string): Promise<WorldDay | null> {
+  const { rows } = await getPool().query<WorldDay>(
+    `SELECT date, world, COALESCE(macro->'indicators', '{}'::jsonb) AS indicators, prices, created_at
+     FROM briefings WHERE world IS NOT NULL ${date ? "AND date = $1" : ""} ORDER BY date DESC LIMIT 1`,
+    date ? [date] : [],
+  );
+  return rows[0] ?? null;
+}
+
+export async function listWorldDays(limit = 30) {
+  const { rows } = await getPool().query<{ date: string; world: WorldSummary }>(
+    "SELECT date, world FROM briefings WHERE world IS NOT NULL ORDER BY date DESC LIMIT $1",
+    [limit],
+  );
+  return rows;
+}
+
+export interface WorldArticle {
+  id: number;
+  url: string;
+  title: string;
+  title_ko: string | null;
+  summary_ko: string | null;
+  source: string | null;
+  lang: string;
+  category: WorldType;
+  importance: number;
+  published_at: Date;
+  tags: { region: WorldRegion; impacts: string[] } | null;
+}
+
+export async function getWorldArticles(date: string, limit = 80): Promise<WorldArticle[]> {
+  const { rows } = await getPool().query<WorldArticle>(
+    `SELECT id, url, title, title_ko, summary_ko, source, lang, category, importance, published_at, tags
+     FROM articles WHERE briefing_date = $1 AND company_id = 'world' AND category = ANY($2)
+     ORDER BY importance DESC, published_at DESC LIMIT $3`,
+    [date, [...WORLD_TYPES], limit],
+  );
+  return rows;
+}
+
+// 한 이슈가 다뤄진 날들 (최근 60일)
+export async function issueTimeline(key: string): Promise<{ date: string; issue: WorldIssue }[]> {
+  const { rows } = await getPool().query<{ date: string; issue: WorldIssue }>(
+    `SELECT b.date, i AS issue FROM briefings b, jsonb_array_elements(b.world->'issues') i
+     WHERE b.world IS NOT NULL AND i->>'key' = $1 AND b.date >= CURRENT_DATE - 60 ORDER BY b.date`,
+    [key],
   );
   return rows;
 }

@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 const NAV = [
   { href: "/#principles", label: "원칙" },
   { href: "/#macro", label: "시황" },
+  { href: "/#world", label: "세계" },
   { href: "/#trends", label: "흐름" },
   { href: "/#prices", label: "주가" },
   { href: "/#briefing", label: "브리핑" },

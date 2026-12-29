@@ -8,7 +8,8 @@
     "start": "next start -H 127.0.0.1 -p 3100",
     "lint": "eslint",
     "db:init": "tsx --env-file=.env.local scripts/db-init.ts",
-    "collect": "tsx --env-file=.env.local scripts/collect.ts"
+    "collect": "tsx --env-file=.env.local scripts/collect.ts",
+    "world:backfill": "tsx --env-file=.env.local scripts/world-backfill.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.11.2",

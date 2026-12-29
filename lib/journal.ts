@@ -7,6 +7,7 @@ import { COMPANIES, COMPANY_BY_ID } from "./companies";
 import { getPool } from "./db";
 import { MACRO_INDICATORS, MACRO_MOOD_LABEL, formatMacroChange, formatMacroValue, type MacroMood, type MacroSummary } from "./macro";
 import type { PricePoint } from "./quotes";
+import { REGION_LABEL, RISK_LABEL, sortIssues, type WorldSummary } from "./world";
 
 export type Stance = MacroMood; // risk_on(낙관) | neutral | risk_off(비관) — 시황 분위기와 같은 척도
 
@@ -128,8 +129,9 @@ export async function marketContext(date: string) {
     headline_ko: string;
     macro: MacroSummary | null;
     company_summaries: Record<string, string>;
+    world: WorldSummary | null;
   }>(
-    "SELECT date, headline_ko, macro, company_summaries FROM briefings WHERE date <= $1 ORDER BY date DESC LIMIT 1",
+    "SELECT date, headline_ko, macro, company_summaries, world FROM briefings WHERE date <= $1 ORDER BY date DESC LIMIT 1",
     [date],
   );
   return rows[0] ?? null;
@@ -252,6 +254,7 @@ ${principles.map((p, i) => `${i + 1}. ${p.title}${p.body ? ` — ${p.body.replac
 - 시장 분위기: ${ctx?.macro ? `${MACRO_MOOD_LABEL[ctx.macro.mood]} — ${ctx.macro.mood_reason}` : "정보 없음"}
 - 오늘의 핵심: ${ctx?.headline_ko?.replace(/\n/g, " / ") ?? "정보 없음"}
 - 지표: ${indicators.join("; ") || "정보 없음"}
+- 그날 정치·지정학: ${ctx?.world ? `위험 ${RISK_LABEL[ctx.world.risk]} — ${sortIssues(ctx.world.issues).slice(0, 6).map((i) => `[${REGION_LABEL[i.region]}] ${i.title}`).join(" / ")}` : "정보 없음"}
 
 [종목 id 목록] ${COMPANIES.map((c) => `${c.id}=${c.nameKo}(${c.ticker})`).join(", ")}
 [지표 id 목록] ${MACRO_INDICATORS.map((i) => `${i.id}=${i.name}`).join(", ")}
