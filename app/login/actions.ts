@@ -4,12 +4,11 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   SESSION_COOKIE,
-  clearLoginFailures,
+  beginLoginAttempt,
   clientKey,
   createSessionToken,
   getAuthConfig,
-  loginBlocked,
-  recordLoginFailure,
+  loginSucceeded,
   verifyPassword,
 } from "@/lib/auth";
 
@@ -24,21 +23,21 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
 
   const h = await headers();
   const who = clientKey(h.get("x-forwarded-for"));
-  const wait = loginBlocked(who);
+  // 검증 전에 시도를 먼저 센다 (동시 요청으로 제한을 넘지 못하게)
+  const wait = beginLoginAttempt(who);
   if (wait) return { error: `시도가 너무 많습니다. ${wait}분 뒤 다시 시도하세요.` };
 
   const password = form.get("password");
   if (typeof password !== "string" || !password || password.length > 200 || !(await verifyPassword(password, config.passwordHash))) {
-    recordLoginFailure(who);
     return { error: "비밀번호가 맞지 않습니다." };
   }
-  clearLoginFailures(who);
+  loginSucceeded(who);
   const { token, maxAge } = createSessionToken(config.secret);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    // https(Tailscale serve)로 들어왔으면 https 에서만 보내는 쿠키로
-    secure: h.get("x-forwarded-proto") === "https",
+    // https(Tailscale serve, *.ts.net)로 들어왔으면 https 에서만 보내는 쿠키로
+    secure: h.get("x-forwarded-proto") === "https" || (h.get("host") ?? "").split(":")[0].endsWith(".ts.net"),
     path: "/",
     maxAge,
   });

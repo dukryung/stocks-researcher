@@ -115,9 +115,19 @@ function bump(key: string) {
   else f.count++;
 }
 
-export function recordLoginFailure(key: string) {
+// 비밀번호를 검증하기 전에 시도를 먼저 센다 (검증은 비동기라, 나중에 세면 동시에 보낸 요청이 모두 제한을 지나간다).
+// 막혀 있으면 남은 분을 돌려주고 세지 않는다.
+export function beginLoginAttempt(key: string): number {
+  const wait = loginBlocked(key);
+  if (wait) return wait;
   bump(key);
   if (key !== "local") bump(REMOTE);
+  return 0;
 }
 
-export const clearLoginFailures = (key: string) => fails.delete(key);
+// 맞았으면 그곳의 기록을 지우고, 밖 전체 카운터에서 이번 시도 1번을 되돌린다
+export function loginSucceeded(key: string) {
+  fails.delete(key);
+  const r = fails.get(REMOTE);
+  if (key !== "local" && r) r.count = Math.max(0, r.count - 1);
+}
