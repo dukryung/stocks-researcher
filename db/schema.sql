@@ -92,3 +92,12 @@ CREATE TABLE IF NOT EXISTS chart_settings (
 -- tags = {region, impacts[]}. 하루 정리(핵심 이슈·위험 온도·이슈 추적)는 briefings.world (lib/world.ts WorldSummary).
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS tags JSONB;
 ALTER TABLE briefings ADD COLUMN IF NOT EXISTS world JSONB;
+
+-- 사이트 로그인 (한 줄만). 비밀번호는 scrypt 해시, session_secret 은 로그인 쿠키 서명 키.
+-- 설정·변경: npm run auth:set-password (바꾸면 서명 키도 새로 만들어 모든 기기가 로그아웃된다)
+CREATE TABLE IF NOT EXISTS app_auth (
+  id             INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  password_hash  TEXT NOT NULL,
+  session_secret TEXT NOT NULL,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
