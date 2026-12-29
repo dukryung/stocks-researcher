@@ -52,8 +52,8 @@ export interface WorldIssue {
   impacts: WorldImpact[];
   indicators: string[]; // 관련 지표 id (lib/macro MACRO_INDICATORS)
   companies: string[]; // 관련 관심 기업 id
-  days: number; // 코드 계산: 연속으로 다룬 날 수
-  first_date: string; // 코드 계산: 처음 다룬 날
+  days: number; // 코드 계산: 전날부터 이어서 다룬 날 수 (중간에 빠지면 1부터 다시)
+  first_date: string; // 코드 계산: 최근 7일 안에서 처음 다룬 날
 }
 
 export type WorldRisk = "low" | "elevated" | "high";

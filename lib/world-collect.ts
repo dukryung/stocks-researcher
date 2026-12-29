@@ -232,10 +232,14 @@ ${JSON.stringify(news, null, 1)}`,
   );
 
   const indicatorIds = new Set(MACRO_INDICATORS.map((i) => i.id));
-  const last = prev[0]; // 바로 전 정리
+  const yesterday = new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const issues: WorldIssue[] = out.issues.map((i) => {
     const key = i.key.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 60) || "issue";
-    const before = last?.world.issues.find((x) => x.key === key);
+    // Claude 에게 보여 준 것과 같은 범위(최근 7일)에서 같은 key 가 마지막으로 나온 정리
+    const seen = prev.find((p) => p.world.issues.some((x) => x.key === key));
+    const before = seen?.world.issues.find((x) => x.key === key);
+    // 바로 전날 정리에 있었을 때만 '며칠째'를 이어 센다 (중간이 비면 1로, 첫 등장일은 유지)
+    const consecutive = seen?.date === yesterday;
     return {
       ...i,
       key,
@@ -243,8 +247,7 @@ ${JSON.stringify(news, null, 1)}`,
       impacts: i.impacts.filter((x): x is WorldImpact => (WORLD_IMPACTS as readonly string[]).includes(x)).slice(0, 3),
       indicators: i.indicators.filter((id) => indicatorIds.has(id)).slice(0, 3),
       companies: i.companies.filter((id) => COMPANY_BY_ID.has(id)).slice(0, 4),
-      // 바로 전 정리에 같은 이슈가 있으면 이어서 센다
-      days: before ? before.days + 1 : 1,
+      days: before && consecutive ? before.days + 1 : 1,
       first_date: before ? before.first_date : date,
       trend: before ? (i.trend === "new" ? "steady" : i.trend) : "new",
     };

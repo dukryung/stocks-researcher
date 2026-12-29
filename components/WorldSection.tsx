@@ -24,8 +24,13 @@ const SEVERITY_LABEL = { 1: "참고", 2: "주요", 3: "핵심" } as const;
 const SEVERITY_CLASS = { 1: "bg-alt text-ink-3", 2: "bg-alt text-ink", 3: "bg-mood-off-soft text-mood-off" } as const;
 
 function IssueCard({ issue, day }: { issue: WorldIssue; day: WorldDay }) {
+  // n일째: 전날부터 이어짐 · 다시 등장: 며칠 빠졌다가 돌아옴 (첫 등장일) · 새 이슈
   const trend =
-    issue.days > 1 ? `${issue.days}일째 · ${TREND_LABEL[issue.trend]}` : issue.trend === "new" ? "새 이슈" : TREND_LABEL[issue.trend];
+    issue.days > 1
+      ? `${issue.days}일째 · ${TREND_LABEL[issue.trend]}`
+      : issue.trend === "new"
+        ? "새 이슈"
+        : `다시 등장 · 첫 ${issue.first_date.slice(5).replace("-", "/")} · ${TREND_LABEL[issue.trend]}`;
   return (
     <article className="flex flex-col gap-3 rounded-[22px] bg-surface p-6">
       <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">

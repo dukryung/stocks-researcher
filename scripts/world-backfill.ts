@@ -19,6 +19,12 @@ async function main() {
 
   const pool = getPool();
   for (const date of dates) {
+    const { rows } = await pool.query<{ macro: MacroSummary | null }>("SELECT macro FROM briefings WHERE date = $1", [date]);
+    // 브리핑 행이 없는 날은 기사도 받지 않는다 (받아 두면 화면에 나올 곳 없이 저장만 된다)
+    if (!rows[0]) {
+      console.log(`${date}: 브리핑 없음 — 건너뜀`);
+      continue;
+    }
     // Google 뉴스 날짜 검색은 미국 날짜 기준이라 한국 날짜 D 의 기사는 미국 날짜 D-1 로 검색된다.
     // 게시일(한국 시간)이 그날인 기사만 그날 브리핑에 넣는다
     await collectWorldArticles(
@@ -27,11 +33,6 @@ async function main() {
       addDays(date, -1),
       (a) => kstDate(a.publishedAt) === date,
     );
-    const { rows } = await pool.query<{ macro: MacroSummary | null }>("SELECT macro FROM briefings WHERE date = $1", [date]);
-    if (!rows[0]) {
-      console.log(`${date}: 브리핑 없음 — 건너뜀`);
-      continue;
-    }
     const world = await buildWorldSummary(date, rows[0].macro?.indicators ?? {});
     if (!world) {
       console.log(`${date}: 정리할 기사 없음`);
