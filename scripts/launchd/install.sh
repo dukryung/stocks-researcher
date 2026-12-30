@@ -1,6 +1,6 @@
 #!/bin/bash
 # launchd 에 두 작업을 등록한다. 저장소를 옮기면 다시 실행하면 된다.
-#   - com.stocks-researcher.collect : 매일 08:30 뉴스 수집·브리핑 생성 (잠자기 중이었다면 깨어난 직후 실행)
+#   - com.stocks-researcher.collect : 매일 09:00 뉴스 수집·브리핑 생성 (잠자기 중이었다면 깨어난 직후 실행)
 #   - com.stocks-researcher.web     : 웹서버 상시 실행 (http://127.0.0.1:3100)
 set -euo pipefail
 

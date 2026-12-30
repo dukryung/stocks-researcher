@@ -12,7 +12,7 @@
 
 ## 실행 중인 서비스
 - launchd 작업 두 개가 이 체크아웃을 기준으로 돈다: `com.stocks-researcher.web`(`next start`, 127.0.0.1:3100),
-  `com.stocks-researcher.collect`(매일 08:30 `npm run collect`). 등록·갱신은 `./scripts/launchd/install.sh`.
+  `com.stocks-researcher.collect`(매일 09:00 `npm run collect`). 등록·갱신은 `./scripts/launchd/install.sh`.
 - 웹서버가 이 폴더의 `.next` 로 돌기 때문에 `next build` 를 직접 돌리면 실행 중인 사이트가 바뀐다.
   코드 변경을 사이트에 반영할 때는 `install.sh`(빌드 + 재시작)를 쓴다. 하네스 검사(CHECKS)에도 빌드를 넣지 않는다.
 

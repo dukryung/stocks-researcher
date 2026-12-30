@@ -1,6 +1,6 @@
 # stocks-researcher — 모닝 브리핑
 
-관심 기업 16곳의 **MOU·제휴 / 투자·M&A / CEO 발언** 뉴스와 **매크로 이슈**를 매일 아침 08:30에 수집해 한국어로 요약하고,
+관심 기업 16곳의 **MOU·제휴 / 투자·M&A / CEO 발언** 뉴스와 **매크로 이슈**를 매일 아침 09:00에 수집해 한국어로 요약하고,
 현재 주가·매크로 지표와 **나의 투자 원칙**을 한 화면에 보여주는 로컬 웹사이트.
 
 - 메인(`/`): 투자 원칙 → 오늘의 매크로 시황 → 오늘의 세계(정치·지정학) → 올해의 흐름(TradingView 처럼 시간축을 공유하는 창 5개: 금리·물가·고용 % / 신규 실업수당 청구 / 나스닥 100 지수 / S&P 500 지수 / 유가 WTI·브렌트, 십자선·기간 동기화, 금리 결정 표시) → 16개 기업 주가 → 오늘의 핵심 요약 → 카테고리별 기사·기업별 요약
@@ -19,7 +19,7 @@
 ## 구조
 
 ```
-[launchd 08:30] npm run collect
+[launchd 09:00] npm run collect
    ├─ Google News RSS 검색 (기업별 영어·한국어, MOU·투자 키워드 + 경영진 이름)
    ├─ Google News RSS 검색 (매크로: 연준·금리, 물가·고용, 관세·유가, 증시, 환율)
    ├─ Google News RSS 검색 (세계: 지역별 정치·지정학 14개 검색어) → 분류(유형·지역·영향 경로·중요도) → 핵심 이슈 정리
@@ -47,7 +47,7 @@ createdb stocks_researcher
 cp .env.example .env.local        # DATABASE_URL 확인
 npm run db:init                   # 스키마 적용 (여러 번 실행해도 안전)
 npm run collect                   # 첫 브리핑 생성 (약 3~5분)
-./scripts/launchd/install.sh      # 08:30 자동 수집 + 웹서버 상시 실행 등록
+./scripts/launchd/install.sh      # 09:00 자동 수집 + 웹서버 상시 실행 등록
 ```
 
 이후 브라우저에서 http://127.0.0.1:3100 을 엽니다.
@@ -57,8 +57,9 @@ npm run collect                   # 첫 브리핑 생성 (약 3~5분)
 - 해제: `./scripts/launchd/uninstall.sh`
 - 코드를 바꾼 뒤에는 `./scripts/launchd/install.sh` 를 다시 실행하면 빌드 후 재시작된다.
 
-Mac이 08:30에 잠자기 상태였다면 깨어난 직후 수집이 실행된다. 정확히 9시 전에 받아보고 싶다면
-`sudo pmset repeat wakeorpoweron MTWRFSU 08:25:00` 으로 자동 깨우기를 설정할 수 있다.
+Mac이 09:00에 잠자기 상태였다면 깨어난 직후 수집이 실행된다. 수집은 5분 안팎 걸린다.
+잠자기 중에도 제시간에 돌게 하려면 `sudo pmset repeat wakeorpoweron MTWRFSU 08:55:00` 으로 자동 깨우기를 설정한다.
+시간을 바꾸려면 `scripts/launchd/com.stocks-researcher.collect.plist` 의 Hour·Minute 을 고친 뒤 `./scripts/launchd/install.sh`.
 
 ## 수집 옵션
 
