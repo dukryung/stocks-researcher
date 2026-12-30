@@ -38,7 +38,7 @@ export default function MacroSection({
             "오늘의 매크로 시황."
           )
         }
-        description={summary ? summary.mood_reason : "아직 매크로 요약이 없습니다. 매일 08:30 수집 때 함께 만들어집니다."}
+        description={summary ? summary.mood_reason : "아직 매크로 요약이 없습니다. 매일 09:00 수집 때 함께 만들어집니다."}
       />
 
       <div className="flex flex-col gap-3">

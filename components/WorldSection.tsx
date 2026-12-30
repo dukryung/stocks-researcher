@@ -17,7 +17,7 @@ import {
 } from "@/lib/world";
 
 // 오늘의 세계: 지역 순서(미국·중국·한국·일본·유럽·남미·기타)로 이슈 카드.
-// 이슈 옆 지표·주가 변화는 그날 브리핑 스냅샷(08:30 수집 시점)에서 코드가 붙인다 (Claude 는 관련 지표 id 만 고른다).
+// 이슈 옆 지표·주가 변화는 그날 브리핑 스냅샷(09:00 수집 시점)에서 코드가 붙인다 (Claude 는 관련 지표 id 만 고른다).
 
 const RISK_TEXT: Record<WorldRisk, string> = { low: "text-mood-on", elevated: "text-eyebrow", high: "text-mood-off" };
 const SEVERITY_LABEL = { 1: "참고", 2: "주요", 3: "핵심" } as const;
@@ -106,7 +106,7 @@ export default function WorldSection({
       <>
         <SectionHeader eyebrow="정치 · 지정학" title={title} />
         <p className="rounded-[28px] bg-surface p-8 text-[17px] text-ink-2">
-          아직 정리된 이슈가 없습니다. 매일 08:30 수집 때 미국·중국·한국·일본·유럽·남미의 정치·지정학 이슈를 함께 정리합니다.
+          아직 정리된 이슈가 없습니다. 매일 09:00 수집 때 미국·중국·한국·일본·유럽·남미의 정치·지정학 이슈를 함께 정리합니다.
         </p>
       </>
     );

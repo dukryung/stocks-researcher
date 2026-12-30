@@ -80,7 +80,7 @@ export default async function Home() {
           <>
             <SectionHeader title="오늘의 핵심." />
             <p className="rounded-[28px] bg-surface p-10 text-[17px] text-ink-2">
-              아직 생성된 브리핑이 없습니다. 매일 08:30에 자동으로 수집되며, 지금 바로 만들려면 터미널에서{" "}
+              아직 생성된 브리핑이 없습니다. 매일 09:00에 자동으로 수집되며, 지금 바로 만들려면 터미널에서{" "}
               <code className="rounded bg-alt px-1.5">npm run collect</code> 를 실행하세요.
             </p>
           </>

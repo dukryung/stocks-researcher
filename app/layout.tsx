@@ -74,7 +74,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
         <footer className="border-t border-line-strong bg-alt px-6 pt-8 pb-[max(3rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex max-w-[1024px] flex-wrap justify-between gap-4 text-xs text-ink-3">
-            <span>매일 08:30 자동 수집 · 분류와 요약은 Claude · 투자 판단은 나의 원칙으로.</span>
+            <span>매일 09:00 자동 수집 · 분류와 요약은 Claude · 투자 판단은 나의 원칙으로.</span>
             <span className="flex gap-5">
               <Link href="/briefings" className="text-ink-2 hover:underline">
                 지난 브리핑
